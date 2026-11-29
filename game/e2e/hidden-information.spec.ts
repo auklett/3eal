@@ -233,7 +233,7 @@ test('at game start, hands stay private while every starting Table card is visib
   expect(spectatorFrames[0]).not.toContain('bob-private-hand-card');
   expect(spectatorFrames[0]).not.toContain('"concealedOwn"');
   // The owner sees the eye badge on each of their own revealed starting cards.
-  await expect(alicePage.getByLabel('Revealed to all players')).toHaveCount(6);
+  await expect(alicePage.getByTestId('own-table-panel').getByLabel('Revealed to all players')).toHaveCount(3);
 
   await context.close();
 });

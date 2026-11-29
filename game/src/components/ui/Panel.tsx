@@ -6,6 +6,7 @@ type Padding = 'none' | 'compact' | 'normal' | 'roomy';
 interface PanelProps {
   children: ReactNode;
   className?: string;
+  id?: string;
   padding?: Padding;
   'aria-label'?: string;
   'aria-labelledby'?: string;

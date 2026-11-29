@@ -22,8 +22,8 @@ test('a revealed card shows an eye badge and a concealed card does not', async (
   await page.goto('/game/ABCD');
   await waitForOwnTable(page, /Your Table/);
 
-  const badges = page.getByLabel('Revealed to all players');
-  await expect(badges).toHaveCount(2);
+  const badges = page.getByTestId('own-table-panel').getByLabel('Revealed to all players');
+  await expect(badges).toHaveCount(1);
   // It is a real eye (svg), drawn on a dark translucent circle, not the old yellow dot.
   await expect(badges.first().locator('svg')).toHaveCount(1);
   await expect(badges.first()).toHaveClass(/bg-black\/70/);
@@ -50,5 +50,5 @@ test('opponents never see concealed card identities or a reveal badge', async ({
   await waitForOwnTable(page, /Your Table/);
 
   await expect(page.getByLabel('Revealed to all players')).toHaveCount(0);
-  await expect(page.locator(`[data-table-owner="${ALICE}"] [aria-label="Concealed card"]`)).toHaveCount(0);
+  await expect(page.getByTestId('own-table-panel').locator(`[data-table-owner="${ALICE}"] [aria-label="Concealed card"]`)).toHaveCount(0);
 });

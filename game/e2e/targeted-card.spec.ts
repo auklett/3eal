@@ -38,7 +38,8 @@ test('the target sees a ring and a Targeted chip on their own concealed card', a
   await page.goto('/game/ABCD');
   await waitForOwnTable(page, /Your Table/);
 
-  const slot = page.locator(`[data-table-owner="${ALICE}"][data-card-id="${aliceCards[0].id}"]`);
+  const ownTable = page.getByTestId('own-table-panel');
+  const slot = ownTable.locator(`[data-table-owner="${ALICE}"][data-card-id="${aliceCards[0].id}"]`);
   await expect(slot).toBeVisible();
   await expect(slot.getByTestId('targeted-card')).toHaveText('Targeted');
 
