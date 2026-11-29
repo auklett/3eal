@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { Card, ServerMsg, View } from '../src/shared/protocol';
+import type { Card, ServerMsg } from '../src/shared/protocol';
 import { ALICE, BOB, VIEWER, mockConfig, mockRoomSocket, playerView, spectatorView, waitForOwnTable } from './fixtures';
 
 const STEAL_CARD: Card = { id: 'steal-1', kind: 'action', action: 'STEAL' };
@@ -126,7 +126,9 @@ test.describe('players rail', () => {
     for (const frame of received) {
       const parsed: ServerMsg = JSON.parse(frame);
       if (parsed.t !== 'view') continue;
-      const bob = (parsed.data as View).players.find((player) => player.id === BOB)!;
+      const view = parsed.view;
+      if (view.role !== 'player') continue;
+      const bob = view.data.players.find((player) => player.id === BOB)!;
       const hidden = bob.table.find((slot) => slot.state === 'concealed' && slot.cardId === bobHidden.id);
       expect(hidden).toBeDefined();
       expect(frame).not.toContain('"color":"frenchBlue"');
