@@ -38,6 +38,8 @@ function concealedOwn(cards: TableCard[], concealedIds: Set<string>): Record<str
 function publicData(aliceTable: ReturnType<typeof publicSlots>, bobTable: ReturnType<typeof publicSlots>) {
   return {
     roomCode: 'ABCD',
+    rulesVersion: 2,
+    rulesMigrationNotice: false,
     phase: 'playing' as const,
     hostId: aliceId,
     players: [

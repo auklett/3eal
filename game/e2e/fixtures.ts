@@ -85,6 +85,8 @@ export function playerView(options: ViewOptions = {}): View {
   const viewerId = options.viewerId ?? ALICE;
   const data: Record<string, unknown> = {
     roomCode: 'ABCD',
+    rulesVersion: 2,
+    rulesMigrationNotice: false,
     phase,
     hostId: options.hostId ?? ALICE,
     players: [
