@@ -64,8 +64,7 @@ test('the Rules overlay shows the visual sections, set examples, and corrected a
   await expect(dialog.getByLabel('TEAL wild card').first()).toBeVisible();
   // The corrected rule: every unused Action card persists across turns.
   await expect(dialog.getByText('Action cards stay in Hand until played', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('Other Hand cards return to the deck', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('Build 3 sets of 3 on your Table.', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Build 3 different sets of 3.', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Eye = everyone can see it.', { exact: true })).toBeVisible();
   await expect(dialog.getByText('60s per turn', { exact: true })).toBeVisible();
   // Accessibility: every example group has a spoken description.

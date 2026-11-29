@@ -1400,9 +1400,7 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
                         <button
                           key={card.id}
                           type="button"
-                          aria-disabled={!actionReady || (ENABLE_HAND_LEGAL_GREYING && card.action !== 'APPEAL' && (
-                            card.action === 'STEAL' ? !stealHasTarget : card.action === 'REVEAL' ? !revealHasTarget : !concealHasTarget
-                          ))}
+                          disabled={!actionReady}
                           aria-label={`Select ${card.action} card`}
                           onClick={() => {
                             if (consumeClickSuppression()) return;
@@ -1415,13 +1413,21 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
                               if (reason) {
                                 setAnnouncement(reason);
                                 setHiddenStealMessage(card.action === 'STEAL' ? reason : '');
-                                return;
                               }
                             }
                             setTableSelection(null);
                             setSelectedHandId((current) => current === card.id ? null : card.id);
+                            if (card.action === 'STEAL') {
+                              let dismissed = false;
+                              try {
+                                dismissed = localStorage.getItem('3eal-steal-warning-dismissed') === 'true';
+                              } catch {
+                                dismissed = false;
+                              }
+                              if (!dismissed) setShowStealPopover(true);
+                            }
                           }}
-                          className={`shrink-0 touch-none rounded-[var(--radius-control)] motion-safe:animate-card-in ${drag?.cardId === card.id ? 'opacity-40' : ''}`}
+                           className={`shrink-0 touch-none rounded-[var(--radius-control)] motion-safe:animate-card-in ${drag?.cardId === card.id ? 'opacity-40' : ''} ${ENABLE_HAND_LEGAL_GREYING && card.action !== 'APPEAL' && (card.action === 'STEAL' ? !stealHasTarget : card.action === 'REVEAL' ? !revealHasTarget : !concealHasTarget) ? 'opacity-45 grayscale' : ''}`}
                         >
                           <CardComponent
                             card={toUiCard(card)}

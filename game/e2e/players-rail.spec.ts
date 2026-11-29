@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Card, ServerMsg } from '../src/shared/protocol';
-import { ALICE, BOB, VIEWER, mockConfig, mockRoomSocket, playerView, spectatorView, waitForOwnTable } from './fixtures';
+import { ALICE, BOB, VIEWER, bobCards, mockConfig, mockRoomSocket, playerView, spectatorView, waitForOwnTable } from './fixtures';
 
 const STEAL_CARD: Card = { id: 'steal-1', kind: 'action', action: 'STEAL' };
 
@@ -54,7 +54,8 @@ test.describe('players rail', () => {
   test('the viewer is never a STEAL or REVEAL target', async ({ page }) => {
     await mockRoomSocket(page, 'ABCD', playerView({
       activePlayerId: ALICE,
-      aliceHand: [STEAL_CARD]
+      aliceHand: [STEAL_CARD],
+      bobTable: bobCards.map((card) => ({ state: 'revealed' as const, card }))
     }));
     await page.goto('/game/ABCD');
     await waitForOwnTable(page, /Your Table/);
