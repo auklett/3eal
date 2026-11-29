@@ -164,13 +164,12 @@ describe('filtered room views', () => {
     expect(JSON.stringify(snapshot)).not.toContain('"endsAt":0');
   });
 
-  it('shows a blind STEAL card only to its owner, never to the actor or a spectator', () => {
+  it('shows a face-up STEAL target publicly with no private first-link card', () => {
     const room = startedRoom();
     const active = room.players.find((player) => player.id === room.activePlayerId);
     const target = room.players.find((player) => player.id !== room.activePlayerId);
     if (!active || !target) throw new Error('Expected two players');
-    target.table[0].revealed = false;
-    const stolen = target.table[0].card;
+    target.table[0].revealed = true;
     active.hand.push({ id: 'blind-steal', kind: 'action', action: 'STEAL' });
     const opened = reduceRoom(room, active.id, {
       t: 'action',
@@ -183,7 +182,7 @@ describe('filtered room views', () => {
 
     const targetView = playerView(opened.state, target.id);
     if (targetView.role !== 'player') throw new Error('Expected a player view');
-    expect(targetView.data.you.interruptCard).toEqual({ cardId: stolen.id, card: stolen, revealed: false });
+    expect(targetView.data.you.interruptCard).toBeNull();
 
     const actorView = playerView(opened.state, active.id);
     if (actorView.role !== 'player') throw new Error('Expected a player view');
@@ -191,18 +190,16 @@ describe('filtered room views', () => {
 
     const spectator = spectatorView(opened.state, '20000000-0000-4000-8000-000000000001');
     expect(spectator.data.you.interruptCard).toBeNull();
-    expect(JSON.stringify(actorView)).not.toContain(`"interruptCard":{"cardId":"${stolen.id}"`);
   });
 
-  it('filters a blind STEAL card to the target, returning null to the actor, others, and spectators', () => {
+  it('filters a face-up STEAL target with no private first-link card', () => {
     const room = startedThreePlayerRoom();
     const actor = room.players.find((player) => player.id === room.activePlayerId);
     const target = room.players.find((player) => player.id !== actor?.id);
     const uninvolved = room.players.find((player) => player.id !== actor?.id && player.id !== target?.id);
     if (!actor || !target || !uninvolved) throw new Error('Expected three players');
 
-    target.table[0].revealed = false;
-    const stolen = target.table[0].card;
+    target.table[0].revealed = true;
     actor.hand.push({ id: 'blind-steal', kind: 'action', action: 'STEAL' });
     const opened = reduceRoom(room, actor.id, {
       t: 'action',
@@ -221,13 +218,13 @@ describe('filtered room views', () => {
       throw new Error('Expected player views');
     }
 
-    expect(targetView.data.you.interruptCard).toEqual({ cardId: stolen.id, card: stolen, revealed: false });
+    expect(targetView.data.you.interruptCard).toBeNull();
     expect(actorView.data.you.interruptCard).toBeNull();
     expect(uninvolvedView.data.you.interruptCard).toBeNull();
     expect(spectator.data.you.interruptCard).toBeNull();
     for (const view of [actorView, uninvolvedView, spectator]) {
-      expect(view.data.players.find((player) => player.id === target.id)?.table[0])
-        .toEqual({ state: 'concealed', cardId: stolen.id });
+      expect(view.data.players.find((player) => player.id === target.id)?.table[0]?.state)
+        .toBe('revealed');
     }
   });
 
@@ -259,12 +256,11 @@ describe('filtered room views', () => {
     expect(oldHostView.data.you.rejoinRequests).toEqual([]);
   });
 
-  it('shows the CONCEAL card to eligible responders but not to its actor', () => {
+  it('sends no private CONCEAL first-link card', () => {
     const room = pausedInterruptRoom();
     const actor = room.players.find((player) => player.id === room.activePlayerId);
     const responder = room.players.find((player) => player.id !== room.activePlayerId);
     if (!actor || !responder) throw new Error('Expected two players');
-    const card = actor.table[0].card;
 
     const actorView = playerView(room, actor.id);
     if (actorView.role !== 'player') throw new Error('Expected a player view');
@@ -272,7 +268,7 @@ describe('filtered room views', () => {
 
     const responderView = playerView(room, responder.id);
     if (responderView.role !== 'player') throw new Error('Expected a player view');
-    expect(responderView.data.you.interruptCard).toEqual({ cardId: card.id, card, revealed: true });
+    expect(responderView.data.you.interruptCard).toBeNull();
   });
 
   it('publishes chain depth and shows the played APPEAL face only to the countered player', () => {
@@ -281,8 +277,11 @@ describe('filtered room views', () => {
     const target = room.players.find((player) => player.id !== actor?.id);
     const uninvolved = room.players.find((player) => player.id !== actor?.id && player.id !== target?.id);
     if (!actor || !target || !uninvolved) throw new Error('Expected three players');
+    target.table[0].revealed = true;
     actor.hand.push({ id: 'chain-steal', kind: 'action', action: 'STEAL' });
+    actor.hand.push({ id: 'actor-chain-appeal', kind: 'action', action: 'APPEAL' });
     // A second APPEAL keeps the depth-2 link open after the target uses the first.
+    target.hand.push({ id: 'target-appeal-1', kind: 'action', action: 'APPEAL' });
     target.hand.push({ id: 'target-appeal-2', kind: 'action', action: 'APPEAL' });
     const opened = reduceRoom(room, actor.id, {
       t: 'action',

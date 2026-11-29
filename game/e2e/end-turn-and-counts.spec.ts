@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALICE, mockConfig, mockRoomSocket, playerView, waitForOwnTable } from './fixtures';
+import { ALICE, bobCards, mockConfig, mockRoomSocket, playerView, waitForOwnTable } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
   await mockConfig(page);
@@ -41,7 +41,8 @@ test('End turn uses the rose endTurn variant with black text and a 44px target',
 test('a disabled End turn button stays grey instead of using the rose fill', async ({ page }) => {
   await mockRoomSocket(page, 'ABCD', playerView({
     activePlayerId: ALICE,
-    aliceHand: [{ id: 'steal-action', kind: 'action', action: 'STEAL' }]
+    aliceHand: [{ id: 'steal-action', kind: 'action', action: 'STEAL' }],
+    bobTable: bobCards.map((card) => ({ state: 'revealed' as const, card }))
   }));
   await page.goto('/game/ABCD');
   await waitForOwnTable(page, /Your Table/);

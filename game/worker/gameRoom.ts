@@ -5,6 +5,7 @@ import {
   createRoom,
   kickParticipant,
   leaveRoom,
+  migrateRoomRulesVersion,
   nextRoomDeadline,
   processDeadlines,
   reduceRoom,
@@ -41,6 +42,10 @@ export class GameRoom extends DurableObject<Env> {
         const parsed = persistedRoomSchema.safeParse(JSON.parse(row.json) as unknown);
         if (!parsed.success) throw new Error('Persisted GameRoom state failed validation');
         this.room = parsed.data;
+        if (parsed.data.rulesVersion === 1) {
+          this.room = migrateRoomRulesVersion(parsed.data, crypto.randomUUID());
+          await this.commit();
+        }
       }
     });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));

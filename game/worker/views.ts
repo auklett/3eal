@@ -23,6 +23,8 @@ function publicPlayers(players: RoomPlayer[], phase: RoomState['phase']): Public
 export function publicView(room: RoomState): PublicView {
   const view: PublicView = {
     roomCode: room.roomCode,
+    rulesVersion: room.rulesVersion,
+    rulesMigrationNotice: room.rulesMigrationNotice,
     phase: room.phase,
     hostId: room.hostId,
     players: publicPlayers(room.players, room.phase),
@@ -92,10 +94,12 @@ function viewerInterruptCard(
   }
 
   if (interrupt.kind === 'CONCEAL') {
-    // The card is the actor's own revealed Table card, so every non-actor may
-    // be shown it. Filtering by responderIds would reveal who holds APPEAL.
-    if (viewerId === interrupt.actorId) return null;
-  } else if (viewerId !== interrupt.targetId) {
+    return null;
+  }
+  if (interrupt.kind === 'STEAL') {
+    return null;
+  }
+  if (interrupt.kind === 'REVEAL' && viewerId !== interrupt.targetId) {
     return null;
   }
   const target = room.players.find((player) => player.id === interrupt.targetId);

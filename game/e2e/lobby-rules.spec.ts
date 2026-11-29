@@ -18,7 +18,7 @@ test('the lobby header opens the shared Rules overlay and restores focus on Esca
 
   const dialog = page.getByRole('dialog', { name: 'Game Rules' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('Build 3 sets of 3 on your Table.', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Build 3 different sets of 3.', { exact: true })).toBeVisible();
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

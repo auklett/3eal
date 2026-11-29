@@ -141,9 +141,7 @@ function chooseAction(state: RoomState, player: RoomPlayer, random: () => number
     }
   }
   if (!target) {
-    const slot = choose(opponent.table.flatMap((tableSlot, index) => tableSlot.revealed ? [] : [index]), random);
-    if (slot === undefined) return null;
-    target = { tableSlot: opponent.table[slot], index: slot };
+    return null;
   }
   return {
     t: 'action',

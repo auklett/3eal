@@ -6,6 +6,7 @@ import {
   DECK_SIZE,
   eligibleAppealIds,
   leaveRoom,
+  migrateRoomRulesVersion,
   nextRoomDeadline,
   processDeadlines,
   reduceRoom,
@@ -60,7 +61,7 @@ function performSteal(
   const target = room.players.find((player) => player.id !== room.activePlayerId);
   if (!active || !target) throw new Error('Expected two players');
   fillTable(active, tableCount, revealed);
-  target.table[0].revealed = revealed;
+  target.table[0].revealed = true;
   const stolen = target.table[0];
   target.hand = target.hand.filter((card) => !(card.kind === 'action' && card.action === 'APPEAL'));
   active.hand.push({ id: `steal-${tableCount}`, kind: 'action', action: 'STEAL' });
@@ -88,7 +89,7 @@ function finishedRoom(): RoomState {
 }
 
 describe('room rules', () => {
-  it('requires two players and starts a revealed three-card table plus one of each action card for each', () => {
+  it('requires two players and starts a revealed three-card table plus 2 STEAL and 1 CONCEAL for each', () => {
     const room = createRoom('ABCD', 'host', 'host-session', 'Host', 'seed');
     expect(reduceRoom(room, 'host', { t: 'start' }, 1000)).toMatchObject({ error: 'At least two players are required to start' });
 
@@ -98,13 +99,10 @@ describe('room rules', () => {
     expect(started.players.every((player) => player.table.length === 3)).toBe(true);
     expect(started.players.every((player) => player.table.every((slot) => slot.revealed))).toBe(true);
     for (const player of started.players) {
-      // The starting Hand is exactly one of each action, in a fixed order,
-      // followed by the one card drawn at turn start.
-      expect(player.hand.slice(0, 4).map((card) => card.kind === 'action' ? card.action : card.kind))
-        .toEqual(['CONCEAL', 'STEAL', 'REVEAL', 'APPEAL']);
-      expect(player.hand.length).toBeGreaterThanOrEqual(4);
+      expect(player.hand.filter((card) => card.kind === 'action' && card.action === 'STEAL')).toHaveLength(2);
+      expect(player.hand.filter((card) => card.kind === 'action' && card.action === 'CONCEAL')).toHaveLength(1);
     }
-    expect(started.deck.length).toBe(218 - 7 * started.players.length - 1);
+    expect(started.deck.length).toBe(388 - 6 * started.players.length - 1);
     expect(started.turnEndsAt).toBe(61_000);
     expect(started.turnNumber).toBe(1);
     expect(started.players[0].id).not.toBe(started.players[0].sessionIds[0]);
@@ -128,7 +126,7 @@ describe('room rules', () => {
     if ('error' in started) throw new Error(started.error);
     expect(started.state.phase).toBe('playing');
     expect(started.state.players.every((player) => player.table.length === 3)).toBe(true);
-    expect(started.state.deck.length).toBe(218 - 7 * 10 - 1);
+    expect(started.state.deck.length).toBe(388 - 6 * 10 - 1);
   });
 
   it('never restores a seat from its public participant ID', () => {
@@ -200,12 +198,12 @@ describe('room rules', () => {
     expect(passed.state.lastInterruptResult).toEqual({ kind: 'CONCEAL', outcome: 'resolved', resolvedAt: 11_000, appealDepth: 0, appealedBy: null });
   });
 
-  it('preserves a concealed card when stolen and reveals its identity only in authoritative state', () => {
+  it('steals a revealed card to the actor Table', () => {
     const room = startTwoPlayerRoom();
     const active = room.players.find((player) => player.id === room.activePlayerId);
     const target = room.players.find((player) => player.id !== room.activePlayerId);
     if (!active || !target) throw new Error('Expected two players');
-    target.table[0].revealed = false;
+    target.table[0].revealed = true;
     const stolen = target.table[0].card;
     // Remove the starting APPEAL so this STEAL resolves without an interrupt.
     target.hand = target.hand.filter((card) => !(card.kind === 'action' && card.action === 'APPEAL'));
@@ -221,16 +219,16 @@ describe('room rules', () => {
     if ('error' in result) throw new Error(result.error);
     expect(result.state.pendingAction).toBeNull();
     expect(result.state.players.find((player) => player.id === active.id)?.table.at(-1))
-      .toEqual({ card: stolen, revealed: false });
+      .toEqual({ card: stolen, revealed: true });
   });
 
-  it('keeps a steal on the Table below nine cards and preserves its reveal state', () => {
-    const { room, stolen } = performSteal(startTwoPlayerRoom(), 8, false);
+  it('keeps a steal on the Table below nine cards and reveals it', () => {
+    const { room, stolen } = performSteal(startTwoPlayerRoom(), 8, true);
     const active = room.players.find((player) => player.id === room.activePlayerId);
     if (!active) throw new Error('Expected an active player');
     expect(active.table).toHaveLength(9);
     expect(active.table.at(-1)).toEqual(stolen);
-    expect(active.table.at(-1)?.revealed).toBe(false);
+    expect(active.table.at(-1)?.revealed).toBe(true);
     expect(active.hand.some((card) => card.id === stolen.card.id)).toBe(false);
     expect(room.lastInterruptResult).toEqual({ kind: 'STEAL', outcome: 'resolved', resolvedAt: 1000, appealDepth: 0, appealedBy: null });
   });
@@ -289,7 +287,10 @@ describe('room rules', () => {
     if (!active || !target) throw new Error('Expected two players');
     fillTable(active, 9, true);
     const before = structuredClone(target.table);
+    target.table[0].revealed = true;
+    target.hand.push({ id: 'target-appeal', kind: 'action', action: 'APPEAL' });
     active.hand.push({ id: 'appealed-steal', kind: 'action', action: 'STEAL' });
+    active.hand.push({ id: 'actor-appeal', kind: 'action', action: 'APPEAL' });
 
     const opened = reduceRoom(room, active.id, {
       t: 'action',
@@ -394,7 +395,7 @@ describe('room rules', () => {
       targetId: target.id,
       slot: 0
     }, 1000);
-    expect(result).toMatchObject({ error: 'REVEAL requires a concealed Table card' });
+    expect(result).toMatchObject({ error: 'No concealed cards to reveal' });
     expect(active.hand.some((card) => card.id === 'reveal-action')).toBe(true);
   });
 
@@ -857,6 +858,7 @@ describe('appeal chain parity and eligibility', () => {
     const opponents = room.players.filter((player) => player.id !== room.activePlayerId);
     if (!actor || opponents.length !== 2) throw new Error('Expected three players');
     actor.hand.push({ id: 'race-conceal', kind: 'action', action: 'CONCEAL' });
+    actor.hand.push({ id: 'race-actor-appeal', kind: 'action', action: 'APPEAL' });
     actor.table[0].revealed = true;
     for (const opponent of opponents) {
       clearAppeals(opponent);
@@ -1298,7 +1300,7 @@ describe('host pause and resume', () => {
     expect(resumed.state.rejoinRequests[0].expiresAt).toBe(150_000);
   });
 
-  it('deals unique cards totalling the 218-card deck for every legal player count', () => {
+  it('deals unique cards totalling the 388-card deck for every legal player count', () => {
     fc.assert(fc.property(fc.integer({ min: 2, max: 10 }), (count) => {
       const room = startRoomWithPlayers(count);
       const cards = [
@@ -1307,12 +1309,12 @@ describe('host pause and resume', () => {
         ...room.players.flatMap((player) => player.table.map((slot) => slot.card))
       ];
       expect(new Set(cards.map((card) => card.id)).size).toBe(DECK_SIZE);
-      expect(room.deck.length).toBe(DECK_SIZE - 7 * count - 1);
+      expect(room.deck.length).toBe(DECK_SIZE - 6 * count - 1);
       for (const player of room.players) {
         expect(player.table).toHaveLength(3);
         expect(player.table.every((slot) => slot.revealed)).toBe(true);
-        expect(player.hand.slice(0, 4).map((card) => card.kind === 'action' ? card.action : card.kind))
-          .toEqual(['CONCEAL', 'STEAL', 'REVEAL', 'APPEAL']);
+        expect(player.hand.filter((card) => card.kind === 'action' && card.action === 'STEAL')).toHaveLength(2);
+        expect(player.hand.filter((card) => card.kind === 'action' && card.action === 'CONCEAL')).toHaveLength(1);
       }
     }), { numRuns: 9 });
   });
@@ -1388,6 +1390,67 @@ describe('host pause and resume', () => {
     const rejoined = addParticipant(next, 'new-player', 'Player 2', 'player', 'new-session');
     if ('error' in rejoined) throw new Error(rejoined.error);
     expect(rejoined.state.players.some((player) => player.name === 'Player 2')).toBe(true);
+  });
+
+  it('migrates old lobby rooms to rules version 2 without resetting', () => {
+    const room = startTwoPlayerRoom();
+    room.rulesVersion = 1;
+    room.rulesMigrationNotice = false;
+    room.phase = 'lobby';
+    const migrated = migrateRoomRulesVersion(room, 'unused-fresh-seed');
+    expect(migrated.rulesVersion).toBe(2);
+    expect(migrated.rulesMigrationNotice).toBe(false);
+    expect(migrated.phase).toBe('lobby');
+    expect(migrated.randomSeed).toBe(room.randomSeed);
+  });
+
+  it.each(['playing', 'finished'] as const)(
+    'migrates an old %s room into a fresh lobby and clears transient state',
+    (phase) => {
+      const room = startTwoPlayerRoom();
+      room.rulesVersion = 1;
+      room.phase = phase;
+      room.turnNumber = 7;
+      room.turnEndsAt = 5000;
+      room.turnRemainingMs = 2000;
+      room.pendingAction = null;
+      room.winnerId = room.players[0].id;
+      room.winningSets = [['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']];
+      room.paused = true;
+      room.pauseRemaining = { turn: 1000, interrupt: null, away: {}, rejoin: {} };
+      room.rejoinRequests = [];
+      const migrated = migrateRoomRulesVersion(room, 'fresh-migration-seed');
+      expect(migrated.rulesVersion).toBe(2);
+      expect(migrated.rulesMigrationNotice).toBe(true);
+      expect(migrated.phase).toBe('lobby');
+      expect(migrated.deck).toEqual([]);
+      expect(migrated.activePlayerId).toBeNull();
+      expect(migrated.turnNumber).toBe(0);
+      expect(migrated.turnEndsAt).toBeNull();
+      expect(migrated.turnRemainingMs).toBeNull();
+      expect(migrated.pendingAction).toBeNull();
+      expect(migrated.lastInterruptResult).toBeNull();
+      expect(migrated.winnerId).toBeNull();
+      expect(migrated.winningSets).toBeNull();
+      expect(migrated.paused).toBe(false);
+      expect(migrated.pauseRemaining).toBeNull();
+      expect(migrated.rejoinRequests).toEqual([]);
+      expect(migrated.randomSeed).toBe('fresh-migration-seed');
+      expect(migrated.randomCounter).toBe(0);
+      expect(migrated.players.map((player) => player.name)).toEqual(['Host', 'Guest']);
+      for (const player of migrated.players) {
+        expect(player.hand).toEqual([]);
+        expect(player.table).toEqual([]);
+      }
+    }
+  );
+
+  it('does not migrate a rules-version-2 room again', () => {
+    const room = startTwoPlayerRoom();
+    room.rulesVersion = 2;
+    room.phase = 'playing';
+    room.turnNumber = 4;
+    expect(migrateRoomRulesVersion(room, 'unused')).toBe(room);
   });
 
   it('starts the next game with a different seed after returning to the lobby', () => {

@@ -12,7 +12,7 @@
   * `xs` — 32px × 45px (the players rail's mini 3×3 Table).
   * `rules` — 56px × 78px (static example cards inside the Rules overlay).
 * **Table Layout:** 3×3 grid, max 9 cards (Normal + TEAL only); the three starting cards are face-up. No Table card count is displayed.
-* **Hand Layout:** On desktop it is the column beside the Table; on mobile it is a bottom dock with a horizontal, scrollable card row. No fixed maximum or displayed Hand count. Every player starts with one CONCEAL, one STEAL, one REVEAL, and one APPEAL. Holds drawn cards and cards moved off the Table; every NORMAL/TEAL card left in Hand is shuffled back into the deck at turn end, while unused Action cards persist across turns.
+* **Hand Layout:** On desktop it is the column beside the Table; on mobile it is a bottom dock with a horizontal, scrollable card row. No fixed maximum or displayed Hand count. Every player starts with two STEAL and one CONCEAL. Holds drawn cards and cards moved off the Table; unused Action cards persist across turns.
 * **Card Rearrangement:** Drag-and-drop, or tap-to-select then tap another slot to move/swap. Applies to the **Table** at any time. Reordering is local-only and is not sent to the server or synchronized to opponents.
 
 ### 1.2 Design tokens (`src/index.css`, Tailwind v4 `@theme`)
@@ -129,7 +129,7 @@ On mobile the rail scrolls the active panel into view on first load and whenever
 * **Players overlay:** accessible from the top bar to the current host only; it closes automatically if host ownership transfers. Rows include every player and spectator, with names and role/presence badges only; no Table or Hand counts are displayed. Every non-host row has a 44px actions button. Its anchored 150px menu offers **Make host** and **Kick** with icons; choosing either replaces the menu with a two-button confirmation. Arrow keys navigate menu items; Escape and outside click close the menu and restore focus to its trigger. The per-opponent Table modal uses the same host-only menu for Make host and Kick. Rules open from the top bar, not the Players overlay.
 
 ### 3.4 Rules and Players Overlays
-* **Rules Page:** One shared visual component (`RulesOverlay`) opened from Home's **Rules** button and the in-game top-bar **Rules** control; it looks identical in both places. The header uses a bordered, transparent icon **close** button at least 44px square, and Escape also closes it. Content is visual-first and text-last — roughly 100 words of copy excluding card faces, with every caption six words or fewer and no paragraphs. Sections, in order: **Goal** (a mini 3×3 Table whose rows are visually grouped as three sets of three, caption “Build 3 sets of 3 on your Table.”); **Valid sets**, the centrepiece — one panel per valid pattern (**Same colour**, **Same number**, **Same shape**, and the **TEAL wild** example), each drawn with real card components at the `rules` size, a text chip naming the shared trait, and a one-time pulse mark, all behind `prefers-reduced-motion`; **Card types** (each named above its card — Normal / Teal Wild / Action — with mono count chips `175` / `3` / `40`; the Normal caption is generated from the deck constants as “5 colors, 7 numbers, 5 shapes.”); **Action cards** (all four real action cards, each with a caption of six words or fewer and an accurate APPEAL-eligibility badge — any opponent can appeal CONCEAL, the target can appeal STEAL/REVEAL, and a countered player can appeal an APPEAL — with the action name shown once on the card face and never repeated in the caption); **Your turn** (four icon steps Draw → Play → Act → End with three-word captions, plus the mono line `60s per turn`); **Hidden vs revealed** (a revealed card with its eye badge beside a face-down card back); and **Quick facts** chips, including the corrected rule that *all* unused Action cards stay in Hand until played. Two columns on wide screens and one on mobile; example cards are static and non-interactive, carry no eye badge or selection outline (the eye badge appears only in the Hidden-vs-revealed example), and never list colours or hex codes. The shared-trait mark is never colour-only, and each example carries an `aria-label` describing it in words. The former red-✕ **Nothing matches** counter-example has been removed, leaving only the four valid patterns.
+* **Rules Page:** One shared visual component (`RulesOverlay`) opened from Home's **Rules** button and the in-game top-bar **Rules** control; it looks identical in both places. The header uses a bordered, transparent icon **close** button at least 44px square, and Escape also closes it. Sections teach: **Goal** (“Build 3 different sets of 3.”), one Same-Color/Same-Number/Same-Shape panel plus TEAL wild and One-of-each, card counts Normal 315/TEAL 3/Action 70, and the Normal caption “5 colors, 9 numbers, 7 shapes.” Action captions are six words or fewer with accurate APPEAL eligibility. Hidden-vs-revealed shows the eye badge beside a card back. Quick facts contain no refill rule.
 * **Players Page:** Summary list showing names and role/presence badges, with a close icon to return. No Table or Hand counts are displayed. The overlay is host-only and closes if host ownership transfers. Non-host rows, including spectators, can be made host or kicked through the shared two-step actions menu.
 
 ---
@@ -155,7 +155,7 @@ After the winner and winning sets are shown, **Return to Lobby** opens the same 
 ### 4.2 Action Card Targeting
 1. Play an action card (CONCEAL/STEAL/REVEAL) from Hand.
 2. **CONCEAL:** Opens overlay showing only the player's own Revealed Table cards (Normal or TEAL). Click to select target.
-3. **STEAL:** Opens overlay → Step 1: Select target player from list (never the viewer). Step 2: View opponent's Table grid. Revealed cards show their true face — click directly to target. Concealed cards show a face-down back — click a slot to target it blind (you won't know what it is until the steal resolves).
+3. **STEAL:** Opens the non-blocking indicator. Revealed opponent cards have a white outline and yellow glow. Concealed slots are dimmed and labelled Hidden; tapping them announces "Face-down cards can't be stolen" and they cannot be submitted. The always-visible hint says “Only face-up cards can be stolen.” The first-use popover can be dismissed and remembered with localStorage.
 4. **REVEAL:** Opens overlay → Step 1: Select target player. Step 2: View opponent's Table grid — only Concealed slots are clickable; Revealed cards are dimmed/disabled (revealing an already-Revealed card has no effect). Because every Table starts revealed, when no opponent has a concealed card the step indicator instead shows a clear disabled-state message ("No concealed cards to reveal yet…") with **Cancel**; the server likewise rejects the play without consuming the action card.
 5. Visual feedback: Targetable cards/slots highlighted with white outline and yellow glow indicator.
 6. Confirmation: Selection immediately submits the action to the server, which opens the Interrupt Phase if the action is eligible for appeal. Cancel button available to back out before confirming.
@@ -228,11 +228,11 @@ The board is driven by the breakpoint `md` (768px): below it the layout is the p
 
 | Component | Status |
 |-----------|--------|
-| Card Components (Normal, Action, TEAL) | ✅ Implemented (TEAL word centered; no stars) |
+| Card Components (Normal, Action, TEAL) | ✅ Implemented (seven shapes including heart and star; TEAL word centered) |
 | Table Grid Layout (3×3) | ✅ Implemented |
 | Starting Table cards revealed | ✅ Implemented (the engine deals `revealed: true`; owner, opponents, and spectators all see the three cards, with the eye badge on the owner's Table) |
-| Starting Action cards | ✅ Implemented (one each of CONCEAL, STEAL, REVEAL, and APPEAL dealt into every Hand before the Table cards; 2–10 player start cap) |
-| Hand Layout and turn-end cleanup | ✅ Implemented (Normal/TEAL cards recycled; Action cards retained) |
+| Starting Action cards | ✅ Implemented (two STEAL and one CONCEAL dealt into every Hand before the Table cards; 2–10 player start cap) |
+| Hand Layout | ✅ Implemented (drawn cards, Table moves, and Action cards retained) |
 | Card Rearrangement (Drag-and-Drop + Tap-to-Move) | ✅ Implemented locally; not server-synchronized |
 | Unique Lobby Player Names and Numbered Defaults | ✅ Implemented |
 | Pending / Confirmed / Failed Server Action Feedback | ✅ Implemented (pending shown while awaiting the server, duplicate submits blocked, then confirmed or a clear error) |
@@ -267,7 +267,7 @@ The board is driven by the breakpoint `md` (768px): below it the layout is the p
 | Accessibility pass (aria-live announcements, focus trap + restore, Escape) | ✅ Implemented; full assistive-technology audit remains |
 | Deck/discard presentation | ✅ Pile graphics removed; discards recycled directly into the deck |
 | Phase Indicator | ✅ Implemented |
-| Action Targeting UI (revealed-direct / concealed-blind) | ✅ Implemented |
+| Action Targeting UI (revealed-only STEAL / concealed-only REVEAL) | ✅ Implemented |
 | Interrupt/Appeal Pop-up (multi-responder, 30s per link) | ✅ Implemented (later links alternate responder and show chain depth) |
 | Home View Rules Button | ✅ Implemented (close button styled as a bordered icon control) |
 | Lobby Rules Button | ✅ Implemented (ghost button beside Lobby; shared Rules overlay, Escape close and focus restore; icon-only label on narrow screens) |

@@ -5,8 +5,8 @@
 ### 1.1 Card Schema
 ```typescript
 type Color = 'periwinkle' | 'teal' | 'rose' | 'grape' | 'frenchBlue';
-type Shape = 'circle' | 'triangle' | 'square' | 'pentagon' | 'hexagon';
-type NumberValue = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+type Shape = 'circle' | 'triangle' | 'square' | 'pentagon' | 'hexagon' | 'heart' | 'star';
+type NumberValue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 type ActionKind = 'CONCEAL' | 'STEAL' | 'REVEAL' | 'APPEAL';
 
 type NormalCard = { id: string; kind: 'normal'; color: Color; number: NumberValue; shape: Shape };
@@ -15,7 +15,7 @@ type ActionCard = { id: string; kind: 'action'; action: ActionKind };
 type Card       = NormalCard | TealCard | ActionCard;
 ```
 
-Reveal state is **not** stored on the card. It lives on the Table slot as `{ card: TableCard; revealed: boolean }`, because the same card can be concealed on one Table and then revealed on another after a STEAL. Only NORMAL and TEAL cards can sit on a Table; ACTION cards exist in a Hand, or temporarily in `pendingAction` while an interrupt chain is still deciding whether the original action resolves. Each player's three starting Table cards are dealt already revealed (`revealed: true`); a card later moved from Hand to the Table is concealed (`revealed: false`) until a REVEAL makes it public.
+Reveal state is **not** stored on the card. It lives on the Table slot as `{ card: TableCard; revealed: boolean }`. Only NORMAL and TEAL cards can sit on a Table; ACTION cards exist in a Hand, or temporarily in `pendingAction` while an interrupt chain resolves. Starting Table cards and every card placed from Hand enter revealed (`revealed: true`). CONCEAL alone makes a card face-down; REVEAL makes it face-up again.
 
 ### 1.2 Player Schema
 ```typescript
@@ -75,6 +75,8 @@ type InterruptState = {
 ```typescript
 type RoomState = {
   roomCode: string;                        // 4-6 uppercase alphanumeric characters, generated or chosen by the creator
+  rulesVersion: number;                    // persisted rules release; new rooms use 2
+  rulesMigrationNotice: boolean;           // lobby notice marker for a room reset from rules v1
   phase: 'lobby' | 'playing' | 'finished';
   hostId: string;
   players: RoomPlayer[];
@@ -111,7 +113,7 @@ type PauseRemaining = {
 
 While `paused` is true every absolute deadline is cleared (so an alarm cannot fire) and each countdown's remaining time is stored in `pauseRemaining`. Resuming sets each deadline back to `now + remaining` and reschedules the room's single alarm to the earliest one.
 
-`MAX_STARTING_PLAYERS` is **10**, matching the ten copies of each Action card. A Start with more than ten players is rejected with `Up to 10 players can start a game. Move extras to Spectator.` The engine does not cap how many people may join a lobby; the cap applies only when the host starts.
+`MAX_STARTING_PLAYERS` is **10**, a fixed game-design cap rather than a deck-copy limit. A Start with more than ten players is rejected with `Up to 10 players can start a game. Move extras to Spectator.` The engine does not cap how many people may join a lobby; the cap applies only when the host starts.
 
 `lastInterruptResult` belongs to the turn in which the interrupt resolved. `beginTurn` and `finishTurn` clear it, so clients hide the transient result notice when the turn changes. `resolvedAt` is the server timestamp used to key that notice.
 
@@ -123,14 +125,14 @@ Rejoin requests remain authoritative server state in `rejoinRequests`. They are 
 
 ## 2. Deck Generation & Combinations
 
-- **Normal Deck:** Color (5) × Number (7) × Shape (5) = **175 Normal Cards**
+- **Normal Deck:** Color (5) × Number (9) × Shape (7) = **315 Normal Cards**
 - **Wild Deck:** **3 TEAL Cards** — fixed color, flexible number/shape
-- **Action Deck:** 10 copies × 4 types = **40 Action Cards**
-- **Total Deck Size:** **218 Cards**
+- **Action Deck:** STEAL 30, APPEAL 16, CONCEAL 14, REVEAL 10 = **70 Action Cards**
+- **Total Deck Size:** **388 Cards**
 
 ### Starting Deal
 
-Each player takes one CONCEAL, one STEAL, one REVEAL, and one APPEAL from the already-shuffled deck into Hand, in that fixed order. Each player then takes three Normal/TEAL cards from the same deck onto their Table, all revealed. The remaining deck is **not** reshuffled, so after setup it holds `218 − 7 × playerCount` cards and the first active player's draw makes their Hand five cards. The same seed reproduces the same deal.
+Each player takes two STEAL and one CONCEAL from the already-shuffled deck into Hand. Each player then takes three Normal/TEAL cards onto the Table, all revealed. The remaining deck is **not** reshuffled, so after setup it holds `388 − 6 × playerCount` cards and the first active player's draw makes their Hand four cards. The same seed reproduces the same deal.
 
 ### Normal Card Colors:
 - `C0C0FF` — Periwinkle
@@ -139,11 +141,11 @@ Each player takes one CONCEAL, one STEAL, one REVEAL, and one APPEAL from the al
 - `884488` — Grape Soda
 - `404088` — French Blue
 
-### Normal Card Numbers: 1–7
+### Normal Card Numbers: 1–9
 
-### Normal Card Shapes: Circle, Triangle, Square, Pentagon, Hexagon
+### Normal Card Shapes: Circle, Triangle, Square, Pentagon, Hexagon, Heart, Star
 
-### Action Card Types (10 copies each):
+### Action Card Types:
 1. **CONCEAL** — Hide one of your own Revealed Table cards
 2. **STEAL** — Take a Normal or TEAL card from an opponent's Table
 3. **REVEAL** — Force a Concealed card on an opponent's Table to become Revealed
@@ -161,17 +163,14 @@ Each player takes one CONCEAL, one STEAL, one REVEAL, and one APPEAL from the al
 - **Phase:** Played during MAIN phase, triggers INTERRUPT phase.
 
 ### 3.2 STEAL
-- **Target:** Any Normal or TEAL card on an opponent's Table.
-  - If the target is Revealed, the acting player selects it directly.
-  - If the target is Concealed, the acting player selects a slot blind — the server resolves which card it is; the result is known only to the acting player and the original owner until/unless it's Revealed later.
-- **Effect:** If the acting player's Table has fewer than 9 cards when STEAL resolves, the card moves to their Table and **preserves its Revealed/Concealed state**. If their Table has exactly 9 cards, the stolen card goes to their Hand instead. Cards in Hand have no reveal state; if later placed on the Table, the card enters concealed like any other Hand card.
-- A stolen card that goes to Hand follows normal end-turn cleanup: it returns to the deck unless it is swapped or placed on the Table before the turn ends.
+- **Target:** A revealed Normal or TEAL card on an opponent's Table. Concealed slots cannot be targeted.
+- **Effect:** If the acting player's Table has fewer than 9 cards when STEAL resolves, the card moves to their Table face-up. If their Table has exactly 9 cards, the stolen card goes to their Hand.
 - **Restrictions:** Action cards can never be targeted (they live in Hand, not Table — structurally unreachable). Cards inside a completed set are **not** protected; nothing on the Table is safe from STEAL.
 - **Eligible to APPEAL:** Only the targeted player.
 - **Phase:** Played during MAIN phase, triggers INTERRUPT phase.
 
 ### 3.3 REVEAL
-- **Target:** A Concealed card on an opponent's Table, selected blind. (Targeting an already-Revealed card is not allowed — there's no effect to gain. Because every Table starts revealed, REVEAL has no legal target until some card is concealed; such a play is rejected without consuming the action card.)
+- **Target:** A concealed card on an opponent's Table, selected by slot. Targeting a revealed card is not allowed. REVEAL is rejected without consuming the action card when no concealed target exists.
 - **Effect:** Marks that Table slot revealed (`revealed = true`, visible to all players).
 - **Eligible to APPEAL:** Only the targeted player.
 - **Phase:** Played during MAIN phase, triggers INTERRUPT phase.
@@ -232,7 +231,7 @@ A set of 3 Table cards is valid if it meets **at least one** of these patterns:
 
 ### TEAL Card Behavior in Patterns:
 - **Color:** Always counts as `008080` (Teal)
-- **Number:** Can adopt any number 1–7 to complete a pattern
+- **Number:** Can adopt any number 1–9 to complete a pattern
 - **Shape:** Can adopt any shape to complete a pattern
 
 ### Validation Logic:
@@ -242,7 +241,7 @@ A set of 3 Table cards is valid if it meets **at least one** of these patterns:
 - **Resolved (previously an open question):** earlier drafts worried about a tie-break for "the" completed set when multiple valid groupings exist. That question only mattered for *protecting* set cards from STEAL — and since STEAL can already target any Table card regardless of set membership (see the zones/visibility rules in `rules.md`), there's nothing left to protect, so no tie-break is needed for correctness.
   - `findWinningPartition()` only needs to confirm *some* valid partition of the 9 Table cards into 3 sets exists — an existence check, not an identification of specific groupings.
   - The win check is server-authoritative: it runs in the room reducer at end of turn, never in the browser. Clients receive no set-progress data during play and do not compute set validity or set counts.
-  - The pure shared engine searches all 280 ways to partition nine cards into three sets and accepts any valid partition. At the winning turn it records the partition it found in `winningSets` (each set as an array of card IDs), which is persisted and included in the public Game Over snapshot so every client renders the same three groups.
+  - The pure shared engine searches all 280 ways to partition nine cards and 6 pattern assignments, requiring one Same-Color, one Same-Number, and one Same-Shape set. At the winning turn it records the first deterministic partition in `winningSets`, persisted and included in the public Game Over snapshot.
 
 ## 6. Implementation Files
 
@@ -276,7 +275,7 @@ Every client/server message is Zod-validated in `src/shared/protocol.ts`.
 - **Host transfer:** `{ t: 'transferHost', playerId }` is a Zod-validated, host-only management message handled outside the pure game reducer. It is valid in every phase, including while paused or finished, and accepts another connected, non-left, non-kicked player or spectator. It changes only `hostId`: seats, phase, pause state, timers, and rejoin requests remain unchanged. The new host receives the private rejoin-request list and pause/resume controls; the previous host keeps their seat and role.
 - **Interrupt chain:** the public `interrupt` carries `appealDepth` and `appealPlayers` (already-played appealers only). `responderIds`, `passedIds`, and unplayed APPEAL ownership stay server-private.
 - **Interrupt deadline:** the current link's deadline is the `endsAt` field (`number | null`). It is `null` while the game is paused, with the frozen remaining time in `pauseRemaining.interrupt`. Each APPEAL resets `endsAt` to `now + 30_000`; the room alarm always targets the earliest deadline.
-- **Targeted-card view:** `you.interruptCard` is private and defaults to `null`. On the first link STEAL/REVEAL expose the card to its owner only; CONCEAL exposes the actor's public revealed card to non-actor players. Actors on blind targets, uninvolved players, and spectators receive `null`. On a later link only the currently eligible responder sees the APPEAL face just played against them. No APPEAL-holder or responder list is included.
+- **Targeted-card view:** `you.interruptCard` is private and defaults to `null`. STEAL and CONCEAL send no private first-link card because their targets are already public. REVEAL sends the concealed target only to the target's owner. On later links only the currently countered responder sees the APPEAL face just played. No APPEAL-holder or responder list is included.
 - **`winningSets`:** the FINISHED snapshot carries `winningSets: string[][] | null` — the card IDs of the three validated sets (grouped 3×3) the engine found — so every client renders the same Game Over grouping.
 - **End-of-game intents:** `{ t: 'returnToLobby' }` is host-only and only valid while `phase === 'finished'`; the Worker generates the fresh seed. `{ t: 'leaveRoom' }` is available in the lobby and after the game ends. Both are Zod-validated before reaching the engine helpers.
 - **Leave confirmation:** after a successful `leaveRoom`, the Worker sends `{ t: 'left' }` to the leaving member and closes their socket. The client stops reconnecting and navigates home. The host's `returnToLobby` produces an ordinary lobby `view` snapshot; no `left` message is sent to the host.

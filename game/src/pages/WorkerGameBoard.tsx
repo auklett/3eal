@@ -28,6 +28,8 @@ interface WorkerGameBoardProps {
   onReturnToLobby: () => void;
 }
 
+const ENABLE_HAND_LEGAL_GREYING = true;
+
 const DRAG_THRESHOLD = 6;
 // The pending text describes work in flight; it must not claim the move happened.
 const MOVE_FEEDBACK: SendFeedback = { pending: 'Submitting move…', confirmation: 'Move confirmed.' };
@@ -175,6 +177,8 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
   const [handOpen, setHandOpen] = useState(true);
   const [hintDismissed, setHintDismissed] = useState(() => localStorage.getItem('3eal-table-hint-dismissed') === 'true');
   const [announcement, setAnnouncement] = useState('');
+  const [hiddenStealMessage, setHiddenStealMessage] = useState('');
+  const [showStealPopover, setShowStealPopover] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [resultNotice, setResultNotice] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragMeta & { x: number; y: number } | null>(null);
@@ -604,6 +608,11 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
     // Server-bound action targeting. Only a valid target is consumed; anything
     // else falls through to local rearrangement below.
     if (targetForAction && actionReady) {
+      if (targetForAction === 'STEAL' && playerId !== self.id && slot?.state === 'concealed') {
+        setHiddenStealMessage("Face-down cards can't be stolen");
+        setAnnouncement("Face-down cards can't be stolen");
+        return;
+      }
       const eligibleTarget = targetForAction === 'CONCEAL'
         ? playerId === self.id && slot?.state === 'revealed'
         : playerId !== self.id && Boolean(slot);
@@ -781,7 +790,9 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
             Boolean(targetForAction && slot && (
               targetForAction === 'CONCEAL'
                 ? playerId === selfId && slot.state === 'revealed'
-                : playerId !== selfId && (targetForAction !== 'REVEAL' || slot.state === 'concealed')
+                : targetForAction === 'STEAL'
+                  ? playerId !== selfId && slot.state === 'revealed'
+                  : playerId !== selfId && (targetForAction !== 'REVEAL' || slot.state === 'concealed')
             ));
           // Only a spectator or a read-only rail panel is ever disabled.
           const selectable = canTarget || rearrangeReady;
@@ -800,7 +811,7 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
               aria-label={baseLabel}
               onClick={publicOnly ? undefined : () => handleSlotClick(playerId, index, slot)}
               onPointerDown={rearrangeReady ? (event) => beginPointer(event, cardId ?? '', 'table', index) : undefined}
-              className={`relative ${tableSlotSize(size)} ${touchClass} rounded-[var(--radius-control)] transition ${canTarget ? 'ring-2 ring-amber-300' : ''} ${isDropTarget ? 'ring-2 ring-teal-300' : ''} ${isDraggingSource ? 'opacity-40' : ''}`}
+              className={`relative ${tableSlotSize(size)} ${touchClass} rounded-[var(--radius-control)] transition ${canTarget ? 'ring-2 ring-amber-300' : ''} ${targetForAction === 'STEAL' && playerId !== selfId && slot.state === 'concealed' ? 'opacity-45' : ''} ${isDropTarget ? 'ring-2 ring-teal-300' : ''} ${isDraggingSource ? 'opacity-40' : ''}`}
             >
               <CardComponent
                 card={face ?? {
@@ -817,6 +828,11 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
                 isSelectable={selectable}
                 showRevealBadge={data.phase !== 'finished'}
               />
+              {targetForAction === 'STEAL' && playerId !== selfId && slot.state === 'concealed' && (
+                <span className="absolute -bottom-2 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/80 px-2 py-0.5 text-[11px] text-white/80 ring-1 ring-white/30">
+                  Hidden
+                </span>
+              )}
               {isTargeted && (
                 <span
                   data-testid="targeted-card"
@@ -862,6 +878,10 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
   const revealHasTarget = data.players
     .filter((player) => player.id !== selfId)
     .some((player) => player.table.some((slot) => slot.state === 'concealed'));
+  const stealHasTarget = data.players
+    .filter((player) => player.id !== selfId)
+    .some((player) => player.table.some((slot) => slot.state === 'revealed'));
+  const concealHasTarget = Boolean(self?.table.some((slot) => slot.state === 'revealed'));
   const selectedOpponent = selectedOpponentId ? data.players.find((player) => player.id === selectedOpponentId) : undefined;
   const handNormals = hand.filter((card) => card.kind !== 'action');
   const handActions = hand.filter((card) => card.kind === 'action');
@@ -1138,15 +1158,39 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
               <p className="text-xs tracking-[0.12em] text-white/50">1 Choose player → 2 Choose card</p>
               {targetForAction === 'REVEAL' && !revealHasTarget ? (
                 <p className="text-sm text-amber-100">No concealed cards to reveal yet. Nothing is face-down on any opponent's Table.</p>
+              ) : targetForAction === 'STEAL' && !stealHasTarget ? (
+                <p className="text-sm text-amber-100">No face-up cards to steal</p>
               ) : (
-                <p className="text-sm text-amber-100">
-                  {targetForAction === 'CONCEAL'
-                    ? 'Choose one of your revealed cards.'
-                    : `Choose a card on an opponent's Table${targetForAction === 'REVEAL' ? ' that is concealed' : ''}.`}
-                </p>
+                <>
+                  <p className="text-sm text-amber-100">
+                    {targetForAction === 'CONCEAL'
+                      ? 'Choose one of your revealed cards.'
+                      : `Choose a card on an opponent's Table${targetForAction === 'REVEAL' ? ' that is concealed' : ''}.`}
+                  </p>
+                  {targetForAction === 'STEAL' && <p className="mt-1 text-xs text-white/70">Only face-up cards can be stolen.</p>}
+                  {targetForAction === 'REVEAL' && <p className="mt-1 text-xs text-white/70">Only face-down cards can be flipped.</p>}
+                  {targetForAction === 'CONCEAL' && <p className="mt-1 text-xs text-white/70">Face-down cards can't be stolen, but REVEAL can flip them.</p>}
+                </>
               )}
             </div>
             <Button size="sm" variant="secondary" onClick={() => { setSelectedHandId(null); setTableSelection(null); }}>Cancel</Button>
+          </Panel>
+        )}
+        {hiddenStealMessage && (
+          <p className="mb-3 text-center text-sm text-amber-200" role="status">{hiddenStealMessage}</p>
+        )}
+        <span className="sr-only" aria-live="polite">{announcement}</span>
+        {showStealPopover && (
+          <Panel padding="roomy" className="fixed left-1/2 top-1/2 z-[210] w-[calc(100%-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2 text-center">
+            <p className="mb-4 text-sm text-white">Only face-up cards can be stolen. Face-down cards are protected.</p>
+            <Button size="sm" onClick={() => {
+              try {
+                localStorage.setItem('3eal-steal-warning-dismissed', 'true');
+              } catch {
+                // Storage may be unavailable.
+              }
+              setShowStealPopover(false);
+            }}>Got it</Button>
           </Panel>
         )}
 
@@ -1352,6 +1396,7 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
                         Action
                       </span>
                       {handActions.map((card) => (
+                        card.kind === 'action' ? (
                         <button
                           key={card.id}
                           type="button"
@@ -1359,10 +1404,30 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
                           aria-label={`Select ${card.action} card`}
                           onClick={() => {
                             if (consumeClickSuppression()) return;
+                            if (ENABLE_HAND_LEGAL_GREYING && card.action !== 'APPEAL') {
+                              const reason = card.action === 'STEAL'
+                                ? !stealHasTarget ? 'No face-up cards to steal' : null
+                                : card.action === 'REVEAL'
+                                  ? !revealHasTarget ? 'No concealed cards to reveal yet' : null
+                                  : !concealHasTarget ? 'No revealed cards to conceal' : null;
+                              if (reason) {
+                                setAnnouncement(reason);
+                                setHiddenStealMessage(card.action === 'STEAL' ? reason : '');
+                              }
+                            }
                             setTableSelection(null);
                             setSelectedHandId((current) => current === card.id ? null : card.id);
+                            if (card.action === 'STEAL') {
+                              let dismissed = false;
+                              try {
+                                dismissed = localStorage.getItem('3eal-steal-warning-dismissed') === 'true';
+                              } catch {
+                                dismissed = false;
+                              }
+                              if (!dismissed) setShowStealPopover(true);
+                            }
                           }}
-                          className={`shrink-0 touch-none rounded-[var(--radius-control)] motion-safe:animate-card-in ${drag?.cardId === card.id ? 'opacity-40' : ''}`}
+                           className={`shrink-0 touch-none rounded-[var(--radius-control)] motion-safe:animate-card-in ${drag?.cardId === card.id ? 'opacity-40' : ''} ${ENABLE_HAND_LEGAL_GREYING && card.action !== 'APPEAL' && (card.action === 'STEAL' ? !stealHasTarget : card.action === 'REVEAL' ? !revealHasTarget : !concealHasTarget) ? 'opacity-45 grayscale' : ''}`}
                         >
                           <CardComponent
                             card={toUiCard(card)}
@@ -1372,15 +1437,13 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
                             showRevealBadge={data.phase !== 'finished'}
                           />
                         </button>
+                        ) : null
                       ))}
                     </>
                   )}
                 </div>
               )}
 
-              {handNormals.length > 0 && handActions.length > 0 && (
-                <p className="mt-1 hidden text-[11px] text-white/40 md:block">Normal/TEAL cards return to the deck at turn end.</p>
-              )}
               {selectedHand?.kind === 'action' && selectedHand.action === 'APPEAL' && (
                 <p className="mt-2 text-xs text-white/60">APPEAL can only be played during an eligible interrupt.</p>
               )}

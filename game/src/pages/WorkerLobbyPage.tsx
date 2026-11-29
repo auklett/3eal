@@ -60,6 +60,7 @@ export default function WorkerLobbyPage({ roomCode, onStartGame, onLeave }: Work
   const [isCreatingLobby, setIsCreatingLobby] = useState(false);
   const [createLobbyError, setCreateLobbyError] = useState('');
   const [showRules, setShowRules] = useState(false);
+  const [migrationNotice, setMigrationNotice] = useState(false);
   const pendingName = useRef<string | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
   const awaitingTimer = useRef(false);
@@ -67,6 +68,13 @@ export default function WorkerLobbyPage({ roomCode, onStartGame, onLeave }: Work
   const roleRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const data = viewData(view);
+  useEffect(() => {
+    if (!data?.rulesMigrationNotice || data.phase !== 'lobby') return;
+    const storageKey = `3eal-rules-migration:${roomCode}`;
+    if (sessionStorage.getItem(storageKey)) return;
+    sessionStorage.setItem(storageKey, '1');
+    setMigrationNotice(true);
+  }, [data?.phase, data?.rulesMigrationNotice, roomCode]);
   const authoritativeTurnSeconds = data?.turnDurationSeconds;
   const currentId = view?.data.you.id;
   const isHost = Boolean(data && currentId && data.hostId === currentId);
@@ -384,6 +392,11 @@ export default function WorkerLobbyPage({ roomCode, onStartGame, onLeave }: Work
           </span>
         </header>
 
+        {migrationNotice && (
+          <p className="mb-4 text-sm text-amber-200" role="status">
+            The game was updated, so the room returned to the lobby
+          </p>
+        )}
         {validationError && <p className="mb-4 text-sm text-rose-300" role="alert">{validationError}</p>}
 
         <Panel padding="roomy">
