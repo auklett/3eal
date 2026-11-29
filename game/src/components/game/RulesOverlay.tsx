@@ -1,5 +1,5 @@
 import { useRef, type ReactNode, type SVGProps } from 'react';
-import { COLORS, NUMBERS, SHAPES } from '@3eal/engine';
+import { ACTION_CARD_COUNT, COLORS, NORMAL_CARD_COUNT, NUMBERS, SHAPES, TEAL_CARD_COUNT } from '@3eal/engine';
 import Panel from '../ui/Panel';
 import Chip from '../ui/Chip';
 import Badge from '../ui/Badge';
@@ -82,15 +82,15 @@ function StepIcon({ name }: { name: 'draw' | 'play' | 'act' | 'end' }) {
 const NORMAL_CAPTION = `${COLORS.length} colors, ${NUMBERS.length} numbers, ${SHAPES.length} shapes.`;
 
 const TYPES = [
-  { card: typeExamples[0], name: 'Normal', count: '175', caption: NORMAL_CAPTION },
-  { card: typeExamples[1], name: 'Teal Wild', count: '3', caption: 'Always Teal. Any number or shape.' },
-  { card: typeExamples[2], name: 'Action', count: '40', caption: 'Play them during a turn.' }
+  { card: typeExamples[0], name: 'Normal', count: String(NORMAL_CARD_COUNT), caption: NORMAL_CAPTION },
+  { card: typeExamples[1], name: 'Teal Wild', count: String(TEAL_CARD_COUNT), caption: 'Always Teal. Any number or shape.' },
+  { card: typeExamples[2], name: 'Action', count: String(ACTION_CARD_COUNT), caption: 'Play them during a turn.' }
 ];
 
 const ACTIONS = [
-  { card: actionExamples[0], caption: 'Hide one of your revealed cards.', badge: 'Any opponent can APPEAL' },
-  { card: actionExamples[1], caption: 'Take a card from an opponent.', badge: 'Target can APPEAL' },
-  { card: actionExamples[2], caption: "Flip an opponent's hidden card.", badge: 'Target can APPEAL' },
+  { card: actionExamples[0], caption: 'Hide a card from STEAL.', badge: 'Any opponent can APPEAL' },
+  { card: actionExamples[1], caption: 'Take a face-up opponent card.', badge: 'Target can APPEAL' },
+  { card: actionExamples[2], caption: 'Flip a hidden opponent card.', badge: 'Target can APPEAL' },
   { card: actionExamples[3], caption: 'Cancel an action or an appeal.', badge: 'The player it counters' }
 ];
 
@@ -140,7 +140,7 @@ export default function RulesOverlay({ onClose }: RulesOverlayProps) {
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-center text-sm text-white/70">Build 3 sets of 3 on your Table.</p>
+            <p className="mt-3 text-center text-sm text-white/70">Build 3 different sets of 3.</p>
           </Section>
 
           {/* 2. Valid sets */}
@@ -148,6 +148,7 @@ export default function RulesOverlay({ onClose }: RulesOverlayProps) {
             <div className="grid gap-3 sm:grid-cols-2">
               {setExamples.map((example) => <SetPanel key={example.id} example={example} />)}
             </div>
+            <p className="mt-3 text-center"><Chip>One of each</Chip></p>
           </Section>
 
           {/* 3. Card types */}
@@ -210,7 +211,6 @@ export default function RulesOverlay({ onClose }: RulesOverlayProps) {
             <div className="flex flex-wrap justify-center gap-2">
               <Chip>Appeal window 30s max</Chip>
               <Chip>Action cards stay in Hand until played</Chip>
-              <Chip>Other Hand cards return to the deck</Chip>
               <Chip>Host can pause anytime</Chip>
             </div>
           </Section>

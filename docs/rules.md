@@ -6,36 +6,36 @@ Be the first player to build three valid sets of three cards (nine cards total) 
 
 ## Cards
 
-The 218-card deck contains:
+The 388-card deck contains:
 
 | Category | Count | Notes |
 |---|---:|---|
-| Normal | 175 | 5 colors × 7 numbers × 5 shapes |
+| Normal | 315 | 5 colors × 9 numbers × 7 shapes |
 | TEAL wild | 3 | Always Teal for color sets; may adopt any number or shape |
-| Action | 40 | 10 each of CONCEAL, STEAL, REVEAL, and APPEAL |
+| Action | 70 | STEAL 30, APPEAL 16, CONCEAL 14, REVEAL 10 |
 
-Normal-card colors are Periwinkle (`C0C0FF`), Teal (`008080`), Rose (`C06060`), Grape Soda (`884488`), and French Blue (`404088`). Shapes are Circle, Triangle, Square, Pentagon, and Hexagon. Normal numbers range from 1 to 7.
+Normal-card colors are Periwinkle (`C0C0FF`), Teal (`008080`), Rose (`C06060`), Grape Soda (`884488`), and French Blue (`404088`). Shapes are Circle, Triangle, Square, Pentagon, Hexagon, Heart, and Star. Normal numbers range from 1 to 9.
 
 TEAL is a distinct wild card, not an ordinary Teal-colored Normal card. For a Same Color set it is always Teal. For Same Number or Same Shape sets it can adopt whatever value completes the set.
 
 ## Zones and visibility
 
 - **Table:** Holds at most nine Normal and TEAL cards. Cards are either revealed (visible to everyone) or concealed (identity visible only to their owner). The three starting Table cards are dealt revealed, so everyone can see them; CONCEAL can hide one later.
-- **Hand:** Private and unbounded. Every player starts with one each of CONCEAL, STEAL, REVEAL, and APPEAL in Hand. All unused Action cards remain in Hand across turns until played; all other cards left at turn end are shuffled straight back into the deck. A STEAL that resolves while the actor already has nine Table cards puts the stolen card in their Hand, where it has no reveal state. No card in a Hand can be targeted.
+- **Hand:** Private and unbounded. Every player starts with two STEAL and one CONCEAL in Hand. All unused Action cards remain in Hand across turns until played. A STEAL that resolves while the actor already has nine Table cards puts the stolen card in their Hand. Cards placed from Hand enter the Table face-up. No card in a Hand can be targeted.
 - Public views never include another player's hand size or contents. A player's own view includes their own Hand; opponents and spectators see only their Table. Players see their own concealed cards. Spectators receive exactly the same public information as an opponent, with no private-card privileges.
-- Card IDs are random and must not encode card identity. Stealing preserves the card's reveal/conceal state; the thief can see it in their own private view.
+- Card IDs are random and must not encode card identity. Stolen cards arrive face-up on the thief's Table or remain face-down only as hidden Hand state if the Table is full.
 
 ## Valid sets and winning
 
-A valid set has exactly three Normal/TEAL cards that share a color, number, or shape. A TEAL card's color is fixed as Teal, but it can adopt any number or shape. Action cards cannot be part of a set.
+A valid set has exactly three Normal/TEAL cards that share a color, number, or shape. The win requires three disjoint sets using three different patterns: one Same Color, one Same Number, and one Same Shape. A TEAL card's color is fixed as Teal, but it can adopt any number or shape. Action cards cannot be part of a set.
 
 The win check searches for any valid partition of all nine Table cards into three valid sets. A nine-card table has 280 possible partitions; the game must not require a particular grouping or arrangement. The server records the actual valid partition it finds, and the Game Over screen shows those three groups of three cards.
 
 ## Setup
 
-The room supports 2–10 players. The 10-player cap matches the ten copies of each Action card in the deck. New users join as players by default while the game is in the lobby; they can switch to spectator there. If the game has started, they join as spectators.
+The room supports 2–10 players. The 10-player cap is a fixed game-design limit. New users join as players by default while the game is in the lobby; they can switch to spectator there. If the game has started, they join as spectators.
 
-Deal one CONCEAL, one STEAL, one REVEAL, and one APPEAL to each player's Hand, then deal three Normal/TEAL cards to each player's Table, all revealed. These starting cards are taken from the 218-card deck without reshuffling the remainder, so the draw deck holds `218 − 7 × players` cards before the first draw. Choose the first active player randomly.
+Each player takes two STEAL and one CONCEAL into Hand, then three Normal/TEAL cards onto the Table, all revealed. These starting cards are taken from the 388-card deck without reshuffling the remainder, so the remaining deck holds `388 − 6 × players` cards before the first draw. Choose the first active player randomly.
 
 ## Turn flow
 
@@ -51,7 +51,7 @@ You may perform these actions in any order and as often as desired:
 
 - Move a Normal or TEAL card from your Hand to an open Table position.
 - If your Table has nine cards, swap a Hand Normal/TEAL card for a Table card; the replaced card goes to your Hand.
-- Move a Table card to your Hand. At turn end it is shuffled back into the deck.
+- Move a Table card to your Hand.
 - Play CONCEAL, STEAL, or REVEAL from your Hand. This opens an interrupt unless it is immediately resolved because no eligible player holds APPEAL.
 - End your turn.
 
@@ -67,10 +67,10 @@ Playing CONCEAL, STEAL, or REVEAL opens an interrupt. The turn timer pauses and 
 - Every APPEAL in the chain is held out of play together with the original action card. When the chain ends they are all shuffled back into the deck together.
 - Fast passing may reveal whether someone holds APPEAL; the game intentionally adds no random or fixed wait to hide that information.
 - REVEAL with no concealed cards on the target's Table is rejected and does not consume its action card. Because every Table starts revealed, REVEAL has no legal target until a card is concealed.
-- During an open interrupt, the targeted player sees which Table card is targeted, even if they do not hold APPEAL. For a blind STEAL/REVEAL this identity is private to the card's owner; for CONCEAL the actor's own revealed target is shown to the other players. The actor on a blind target, uninvolved players, and spectators do not receive the card identity, and no APPEAL-holder list is revealed.
+- During an open interrupt, STEAL and CONCEAL expose their already-public target card. REVEAL keeps the concealed target identity private to the target's owner. Uninvolved players and spectators receive no concealed identity and no APPEAL-holder list.
 - On a later link, only the player being countered sees the APPEAL face just played against them. Everyone else receives no private card. The public view shows the chain depth and the names of players who have already appealed, never who still holds an APPEAL.
 
-CONCEAL targets one of the actor's own revealed Table cards. STEAL takes a Normal/TEAL card from an opponent's Table, selected directly if revealed and blindly if concealed. If the actor has fewer than nine cards when STEAL resolves, the stolen card moves to their Table and keeps its revealed/concealed state; at nine cards, it goes to their Hand. A card placed from Hand later enters concealed. REVEAL selects a concealed card on an opponent's Table blindly and makes it revealed when resolved.
+CONCEAL targets one of the actor's own revealed Table cards. STEAL takes only a revealed Normal/TEAL card on an opponent's Table. If the actor has fewer than nine cards when STEAL resolves, the stolen card moves to their Table face-up; at nine cards, it goes to their Hand. REVEAL selects a concealed card on an opponent's Table and makes it revealed when resolved.
 
 ### End
 

@@ -102,7 +102,7 @@ test('a spectator sees the waiting notice but no targeted card or prompt', async
   await expect(page.getByTestId('interrupt-waiting')).toBeVisible();
 });
 
-test('a blind STEAL card is visible only to its target across all viewer roles', async ({ browser }) => {
+test('a face-up STEAL target is public with no private first-link card', async ({ browser }) => {
   const thirdPlayer = '00000000-0000-4000-8000-000000000100';
   const viewers = [
     { id: ALICE, role: 'target' },
@@ -121,9 +121,7 @@ test('a blind STEAL card is visible only to its target across all viewer roles',
       activePlayerId: BOB,
       interrupt: interrupt(),
       aliceHand: viewer.role === 'target' ? [appeal] : [],
-      interruptCard: viewer.role === 'target'
-        ? { cardId: aliceCards[0].id, card: aliceCards[0], revealed: false }
-        : null
+      interruptCard: null
     };
     const view = viewer.role === 'spectator'
       ? spectatorView(viewOptions)
@@ -142,7 +140,6 @@ test('a blind STEAL card is visible only to its target across all viewer roles',
         .toHaveText('Targeted');
       const appealPrompt = page.getByTestId('appeal-prompt');
       await expect(appealPrompt).toBeVisible();
-      await expect(appealPrompt.getByLabel('Lavender 1 circle')).toBeVisible();
     } else {
       await expect(page.getByTestId('targeted-card')).toHaveCount(0);
       await expect(page.getByTestId('appeal-prompt')).toHaveCount(0);

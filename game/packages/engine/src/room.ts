@@ -1,4 +1,4 @@
-import { createDeck } from './deck';
+import { createDeck, MAX_STARTING_PLAYERS } from './deck';
 import { expireInterrupt, openInterrupt, respondToInterrupt } from './interrupts';
 import { createSeededRandom, shuffle } from './random';
 import { findWinningPartition } from './sets';
@@ -20,8 +20,6 @@ export const MIN_TURN_SECONDS = 15;
 export const MAX_TURN_SECONDS = 180;
 export const AWAY_AFTER_MS = 60_000;
 export const REJOIN_REQUEST_TIMEOUT_MS = 60_000;
-/** The deck holds 10 copies of every action, so 10 players can start. */
-export const MAX_STARTING_PLAYERS = 10;
 export const STARTING_ACTION_COUNT = ACTIONS.length;
 
 export type TableSlot = { card: TableCard; revealed: boolean };
@@ -81,6 +79,8 @@ export type PauseRemaining = {
 
 export type RoomState = {
   roomCode: string;
+  rulesVersion: number;
+  rulesMigrationNotice: boolean;
   phase: 'lobby' | 'playing' | 'finished';
   hostId: string;
   players: RoomPlayer[];
@@ -229,21 +229,7 @@ function beginTurn(state: RoomState, playerId: string, now: number): void {
   state.turnEndsAt = now + state.turnDurationSeconds * 1000;
   // A result notice belongs to the turn it resolved in; never carry it forward.
   state.lastInterruptResult = null;
-  // Refill: a player with no Action cards gets 3 random Action cards.
   state.turnRefillCount = 0;
-  const active = state.activePlayerId ? getPlayer(state, state.activePlayerId) : undefined;
-  const hasAction = active ? active.hand.some((card) => card.kind === 'action') : true;
-  if (active && !hasAction) {
-    const picked: Card[] = [];
-    const remaining: Card[] = [];
-    for (const card of state.deck) {
-      if (card.kind === 'action' && picked.length < 3) picked.push(card);
-      else remaining.push(card);
-    }
-    state.deck = remaining;
-    active.hand.push(...picked);
-    state.turnRefillCount = picked.length;
-  }
   drawForTurn(state);
 }
 
@@ -325,6 +311,7 @@ function resolvePendingAction(
         actor.hand.push(targetSlot.card);
         stolenToHand = true;
       } else {
+        targetSlot.revealed = true;
         actor.table.push(targetSlot);
       }
     }
@@ -409,6 +396,8 @@ export function createRoom(roomCode: string, hostId: string, hostSessionId: stri
   if (hostId === hostSessionId) throw new RangeError('Public participant IDs and private session IDs must be different');
   return {
     roomCode,
+    rulesVersion: 2,
+    rulesMigrationNotice: false,
     phase: 'lobby',
     hostId,
     players: [{
@@ -597,9 +586,7 @@ function startGame(state: RoomState, now: number): string | undefined {
     return 'There are not enough Normal and TEAL cards to deal this many players';
   }
 
-  // Take the first matching card from the already-shuffled deck so the deal is
-  // deterministic and reproducible from the seed. Every Hand starts with one of
-  // each action (in a fixed order) plus three revealed Table cards.
+  // Take matching cards from the already-shuffled deck in fixed seat order.
   const take = (predicate: (card: Card) => boolean): Card | undefined => {
     const index = deck.findIndex(predicate);
     if (index === -1) return undefined;
@@ -609,11 +596,14 @@ function startGame(state: RoomState, now: number): string | undefined {
   for (const player of state.players) {
     player.table = [];
     player.hand = [];
-    for (const action of ACTIONS) {
-      const card = take((candidate) => candidate.kind === 'action' && candidate.action === action);
-      if (!card) return 'The deck ran out while dealing the starting action cards';
-      player.hand.push(card);
+    for (let copy = 0; copy < 2; copy += 1) {
+      const steal = take((candidate) => candidate.kind === 'action' && candidate.action === 'STEAL');
+      if (!steal) return 'The deck ran out while dealing the starting STEAL cards';
+      player.hand.push(steal);
     }
+    const conceal = take((candidate) => candidate.kind === 'action' && candidate.action === 'CONCEAL');
+    if (!conceal) return 'The deck ran out while dealing the starting CONCEAL cards';
+    player.hand.push(conceal);
     while (player.table.length < 3) {
       const card = take((candidate) => candidate.kind !== 'action');
       if (!card) return 'The deck ran out while dealing the starting Tables';
@@ -691,11 +681,22 @@ function doAction(
   if (intent.kind === 'CONCEAL' ? intent.targetId !== actor.id : intent.targetId === actor.id) {
     return intent.kind === 'CONCEAL' ? 'CONCEAL targets your own Table' : `${intent.kind} must target an opponent`;
   }
+  if (intent.kind === 'STEAL' && !state.players.some((opponent) =>
+    opponent.id !== actor.id && opponent.table.some((slot) => slot.revealed)
+  )) {
+    return 'No face-up cards to steal';
+  }
+  if (intent.kind === 'REVEAL' && !state.players.some((opponent) =>
+    opponent.id !== actor.id && opponent.table.some((slot) => !slot.revealed)
+  )) {
+    return 'No concealed cards to reveal';
+  }
   const target = getPlayer(state, intent.targetId);
   const targetSlot = target?.table[intent.slot];
   if (!target || !targetSlot) return 'Target Table slot was not found';
   if (intent.kind === 'CONCEAL' && targetSlot.revealed !== true) return 'CONCEAL requires a revealed Table card';
   if (intent.kind === 'REVEAL' && targetSlot.revealed) return 'REVEAL requires a concealed Table card';
+  if (intent.kind === 'STEAL' && !targetSlot.revealed) return "Face-down cards can't be stolen";
   if (intent.kind === 'STEAL' && targetSlot.card.kind !== 'normal' && targetSlot.card.kind !== 'teal') {
     return 'Only Normal or TEAL cards can be stolen';
   }
@@ -803,9 +804,22 @@ export function returnToLobby(state: RoomState, actorId: string, freshSeed: stri
   if (actorId !== state.hostId) return { state, error: 'Only the host can return to the lobby' };
   if (state.phase !== 'finished') return { state, error: "The game isn't over yet" };
 
+  return { state: resetRoomToLobby(state, freshSeed, false) };
+}
+
+export function migrateRoomRulesVersion(state: RoomState, freshSeed: string): RoomState {
+  if (state.rulesVersion !== 1) return state;
+  if (state.phase === 'lobby') {
+    return { ...structuredClone(state), rulesVersion: 2, rulesMigrationNotice: false };
+  }
+  return resetRoomToLobby(state, freshSeed, true);
+}
+
+function resetRoomToLobby(state: RoomState, freshSeed: string, migration: boolean): RoomState {
   const next = structuredClone(state);
   next.players = next.players.filter((player) =>
-    player.id === actorId || (player.connected && !player.away && !player.left && !player.kicked)
+    (migration ? next.hostId === player.id : player.id === state.hostId)
+      || (player.connected && !player.away && !player.left && !player.kicked)
   );
   next.spectators = next.spectators.filter((spectator) => spectator.connected && !spectator.left);
   if (!next.players.some((player) => player.id === next.hostId) && !next.spectators.some((spectator) => spectator.id === next.hostId)) {
@@ -828,6 +842,8 @@ export function returnToLobby(state: RoomState, actorId: string, freshSeed: stri
   next.skipAfterInterrupt = false;
   next.randomSeed = freshSeed;
   next.randomCounter = 0;
+  next.rulesVersion = 2;
+  next.rulesMigrationNotice = migration;
   for (const player of next.players) {
     player.table = [];
     player.hand = [];
@@ -837,7 +853,7 @@ export function returnToLobby(state: RoomState, actorId: string, freshSeed: stri
     player.left = false;
   }
   for (const spectator of next.spectators) spectator.left = false;
-  return { state: next };
+  return next;
 }
 
 /**
@@ -995,11 +1011,11 @@ export function reduceRoom(state: RoomState, actorId: string, intent: RoomIntent
       const replaced = nextPlayer.table[intent.slot];
       if (!replaced) return { state, error: 'Choose a Table card to swap with' };
       nextPlayer.hand[handIndex] = replaced.card;
-      nextPlayer.table[intent.slot] = { card, revealed: false };
+      nextPlayer.table[intent.slot] = { card, revealed: true };
     } else {
       if (intent.slot > player.table.length) return { state, error: 'Table slot is out of range' };
       nextPlayer.hand.splice(handIndex, 1);
-      nextPlayer.table.splice(intent.slot, 0, { card, revealed: false });
+      nextPlayer.table.splice(intent.slot, 0, { card, revealed: true });
     }
     return { state: next };
   }

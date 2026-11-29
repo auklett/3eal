@@ -64,7 +64,7 @@ test.describe('mobile layout', () => {
   test('the Rules overlay Normal caption uses the deck constants', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Rules/i }).click();
-    await expect(page.getByText('5 colors, 7 numbers, 5 shapes.')).toBeVisible();
+    await expect(page.getByText('5 colors, 9 numbers, 7 shapes.')).toBeVisible();
   });
 
   test('the Hand dock never covers the Table or the contextual Move buttons', async ({ page }) => {

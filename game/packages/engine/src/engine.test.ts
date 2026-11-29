@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, COLORS, DECK_SIZE, NUMBERS, createDeck, createSeededRandom, eligibleResponders, findWinningPartition, hasWon, isValidSet, MAX_INTERRUPT_DURATION_MS, openInterrupt, respondToInterrupt, expireInterrupt, type Card, type Color, type NumberValue, type Shape, type TableCard } from './index';
+import { readFileSync } from 'node:fs';
+import { ACTION_COUNTS, ACTIONS, COLORS, DECK_SIZE, NUMBERS, createDeck, createSeededRandom, eligibleResponders, findWinningPartition, hasWon, isValidSet, MAX_INTERRUPT_DURATION_MS, openInterrupt, respondToInterrupt, expireInterrupt, NORMAL_CARD_COUNT, TEAL_CARD_COUNT, type Card, type Color, type NumberValue, type Shape, type TableCard, type Set as TableSet } from './index';
 
 function normalCard(id: string, color: Color, number: NumberValue, shape: Shape): Card {
   return { id, kind: 'normal', color, number, shape };
@@ -8,35 +9,60 @@ function normalCard(id: string, color: Color, number: NumberValue, shape: Shape)
 
 function independentWinCheck(cards: readonly Card[]): boolean {
   if (cards.length !== 9) return false;
-  const visit = (remaining: readonly TableCard[]): boolean => {
-    if (remaining.length === 0) return true;
-    const [first, ...rest] = remaining;
-    for (let left = 0; left < rest.length - 1; left += 1) {
-      for (let right = left + 1; right < rest.length; right += 1) {
-        const set = [first, rest[left], rest[right]];
-        if (!isValidSet(set)) continue;
-        const used = new Set(set.map((card) => card.id));
-        if (visit(remaining.filter((card) => !used.has(card.id)))) return true;
+  const table = cards as TableCard[];
+  const patterns = ['color', 'number', 'shape'] as const;
+  const pairs = (remaining: readonly TableCard[]) => {
+    const result: Array<[TableCard, TableCard]> = [];
+    for (let left = 0; left < remaining.length - 1; left += 1) {
+      for (let right = left + 1; right < remaining.length; right += 1) result.push([remaining[left], remaining[right]]);
+    }
+    return result;
+  };
+  for (const [left, right] of pairs(table.slice(1))) {
+    const set1 = [table[0], left, right] as TableSet;
+    const ids1 = new Set(set1.map((card) => card.id));
+    const remaining = table.filter((card) => !ids1.has(card.id));
+    for (const [secondLeft, secondRight] of pairs(remaining.slice(1))) {
+      const set2 = [remaining[0], secondLeft, secondRight] as TableSet;
+      const ids2 = new Set(set2.map((card) => card.id));
+      const set3 = remaining.filter((card) => !ids2.has(card.id)) as unknown as TableSet;
+      const partition = [set1, set2, set3];
+      for (const first of patterns) for (const second of patterns) for (const third of patterns) {
+        if (new Set([first, second, third]).size === 3
+          && isValidSet(partition[0], first)
+          && isValidSet(partition[1], second)
+          && isValidSet(partition[2], third)) return true;
       }
     }
-    return false;
-  };
-  return cards.every((card) => card.kind !== 'action') && visit(cards as TableCard[]);
+  }
+  return false;
 }
 
+describe('rules documentation totals', () => {
+  it('keeps stated deck totals aligned with constants', () => {
+    const rules = readFileSync(new URL('../../../../docs/rules.md', import.meta.url), 'utf8');
+    expect(rules).toContain('388-card');
+    expect(rules).toContain('| Normal | 315 |');
+    expect(rules).toContain('STEAL 30, APPEAL 16, CONCEAL 14, REVEAL 10');
+    expect(rules).toContain('388 − 6 × players');
+  });
+});
+
 describe('seeded deck generation', () => {
-  it('creates the exact 218-card deck with opaque, unique ids', () => {
+  it('creates the exact 388-card deck with opaque, unique ids', () => {
     const deck = createDeck(createSeededRandom('test-seed'));
     expect(deck).toHaveLength(DECK_SIZE);
-    expect(DECK_SIZE).toBe(218);
-    expect(deck.filter((card) => card.kind === 'normal')).toHaveLength(175);
-    expect(deck.filter((card) => card.kind === 'teal')).toHaveLength(3);
+    expect(DECK_SIZE).toBe(388);
+    expect(deck.filter((card) => card.kind === 'normal')).toHaveLength(NORMAL_CARD_COUNT);
+    expect(NORMAL_CARD_COUNT).toBe(315);
+    expect(deck.filter((card) => card.kind === 'teal')).toHaveLength(TEAL_CARD_COUNT);
+    expect(TEAL_CARD_COUNT).toBe(3);
     for (const action of ACTIONS) {
-      expect(deck.filter((card) => card.kind === 'action' && card.action === action)).toHaveLength(10);
+      expect(deck.filter((card) => card.kind === 'action' && card.action === action)).toHaveLength(ACTION_COUNTS[action]);
     }
     expect(new Set(deck.map((card) => card.id)).size).toBe(DECK_SIZE);
     expect(deck.every((card) => /^[0-9a-f]{32}$/.test(card.id))).toBe(true);
-    expect(new Set(deck.filter((card) => card.kind === 'normal').map((card) => `${card.color}/${card.number}/${card.shape}`)).size).toBe(175);
+    expect(new Set(deck.filter((card) => card.kind === 'normal').map((card) => `${card.color}/${card.number}/${card.shape}`)).size).toBe(315);
   });
 
   it('is reproducible for a seed while producing different games for different seeds', () => {
@@ -67,39 +93,41 @@ describe('sets and win partitions', () => {
       { id: 'wild3', kind: 'teal' } as const,
       { id: 'wild4', kind: 'teal' } as const
     ];
-    expect(isValidSet(matchingNumber)).toBe(true);
-    expect(isValidSet(matchingShape)).toBe(true);
-    expect(isValidSet(colorOnly)).toBe(true);
+    expect(isValidSet(matchingNumber, 'number')).toBe(true);
+    expect(isValidSet(matchingShape, 'shape')).toBe(true);
+    expect(isValidSet(colorOnly, 'color')).toBe(true);
     expect(isValidSet([
       normalCard('f', 'periwinkle', 1, 'circle'),
       normalCard('g', 'rose', 2, 'triangle'),
       { id: 'wild5', kind: 'teal' }
-    ])).toBe(false);
+    ], 'number')).toBe(false);
   });
 
   it('returns a partition into three valid sets when the cards win', () => {
     const cards = [
       normalCard('a', 'periwinkle', 1, 'circle'),
       normalCard('b', 'periwinkle', 2, 'triangle'),
-      normalCard('c', 'periwinkle', 7, 'hexagon'),
-      normalCard('d', 'teal', 1, 'square'),
-      normalCard('e', 'rose', 1, 'pentagon'),
-      { id: 'wild-a', kind: 'teal' } as const,
-      normalCard('f', 'grape', 5, 'circle'),
-      normalCard('g', 'frenchBlue', 6, 'circle'),
-      normalCard('h', 'rose', 3, 'circle')
+      normalCard('c', 'periwinkle', 3, 'square'),
+      normalCard('d', 'rose', 4, 'circle'),
+      normalCard('e', 'grape', 4, 'triangle'),
+      normalCard('f', 'frenchBlue', 4, 'pentagon'),
+      normalCard('g', 'rose', 2, 'hexagon'),
+      normalCard('h', 'grape', 7, 'hexagon'),
+      { id: 'wild-a', kind: 'teal' } as const
     ];
     const partition = findWinningPartition(cards);
     expect(partition).not.toBeNull();
     expect(partition).toHaveLength(3);
-    expect(partition?.every(isValidSet)).toBe(true);
+    expect(partition?.every((set) =>
+      isValidSet(set, 'color') || isValidSet(set, 'number') || isValidSet(set, 'shape')
+    )).toBe(true);
     expect(new Set(partition?.flat().map((card) => card.id)).size).toBe(9);
     expect(hasWon(cards)).toBe(true);
   });
 
   it('matches an independent partition search across generated nine-card tables', () => {
     const colorArb = fc.constantFrom(...COLORS);
-    const shapeArb = fc.constantFrom('circle', 'triangle', 'square', 'pentagon', 'hexagon');
+    const shapeArb = fc.constantFrom('circle', 'triangle', 'square', 'pentagon', 'hexagon', 'heart', 'star');
     const cardArb = fc.oneof(
       fc.record({
         kind: fc.constant<'normal'>('normal'),
@@ -117,7 +145,7 @@ describe('sets and win partitions', () => {
 
   it('returns deterministic, disjoint, complete and valid groups for every winning table', () => {
     const colorArb = fc.constantFrom(...COLORS);
-    const shapeArb = fc.constantFrom('circle', 'triangle', 'square', 'pentagon', 'hexagon');
+    const shapeArb = fc.constantFrom('circle', 'triangle', 'square', 'pentagon', 'hexagon', 'heart', 'star');
     const cardArb = fc.oneof(
       fc.record({
         kind: fc.constant<'normal'>('normal'),
@@ -138,7 +166,9 @@ describe('sets and win partitions', () => {
         .toEqual(partition.map((set) => set.map((card) => ({ ...card }))));
 
       expect(partition).toHaveLength(3);
-      for (const set of partition) expect(isValidSet(set)).toBe(true);
+      for (const set of partition) {
+        expect(isValidSet(set, 'color') || isValidSet(set, 'number') || isValidSet(set, 'shape')).toBe(true);
+      }
       const ids = partition.flat().map((card) => card.id);
       expect(new Set(ids).size).toBe(9);
       expect(new Set(ids)).toEqual(new Set(identified.map((card) => card.id)));

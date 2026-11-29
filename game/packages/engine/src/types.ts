@@ -9,10 +9,10 @@ export const COLOR_HEX = {
   frenchBlue: '404088'
 } satisfies Record<Color, string>;
 
-export const SHAPES = ['circle', 'triangle', 'square', 'pentagon', 'hexagon'] as const;
+export const SHAPES = ['circle', 'triangle', 'square', 'pentagon', 'hexagon', 'heart', 'star'] as const;
 export type Shape = (typeof SHAPES)[number];
 
-export const NUMBERS = [1, 2, 3, 4, 5, 6, 7] as const;
+export const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 export type NumberValue = (typeof NUMBERS)[number];
 
 export const ACTIONS = ['CONCEAL', 'STEAL', 'REVEAL', 'APPEAL'] as const;

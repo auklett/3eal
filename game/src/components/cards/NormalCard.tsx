@@ -124,6 +124,28 @@ export default function NormalCard({
             </svg>
           </div>
         );
+      case 'heart':
+        return (
+          <div className="relative w-full h-full flex items-center justify-center">
+            <svg viewBox="0 0 100 100" className="w-4/5 h-4/5">
+              <path d="M50 88C25 68 8 53 8 32C8 17 18 8 31 8C40 8 47 13 50 21C53 13 60 8 69 8C82 8 92 17 92 32C92 53 75 68 50 88Z" fill="#000000" />
+              <text x="50" y="50" dominantBaseline="central" textAnchor="middle" fill={numberColor} fontSize="50" fontWeight="bold">
+                {card.number}
+              </text>
+            </svg>
+          </div>
+        );
+      case 'star':
+        return (
+          <div className="relative w-full h-full flex items-center justify-center">
+            <svg viewBox="0 0 100 100" className="w-4/5 h-4/5">
+              <polygon points="50,6 61,33 90,35 67,54 74,84 50,68 26,84 33,54 10,35 39,33" fill="#000000" />
+              <text x="50" y="50" dominantBaseline="central" textAnchor="middle" fill={numberColor} fontSize="42" fontWeight="bold">
+                {card.number}
+              </text>
+            </svg>
+          </div>
+        );
 
       default:
         return null;

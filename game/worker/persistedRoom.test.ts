@@ -87,6 +87,8 @@ describe('paused room persistence', () => {
     delete legacy['paused'];
     delete legacy['pauseRemaining'];
     delete legacy['winningSets'];
+    delete legacy['rulesVersion'];
+    delete legacy['rulesMigrationNotice'];
 
     const parsed = persistedRoomSchema.safeParse(legacy);
     expect(parsed.success).toBe(true);
@@ -94,6 +96,8 @@ describe('paused room persistence', () => {
     expect(parsed.data.paused).toBe(false);
     expect(parsed.data.pauseRemaining).toBeNull();
     expect(parsed.data.winningSets).toBeNull();
+    expect(parsed.data.rulesVersion).toBe(1);
+    expect(parsed.data.rulesMigrationNotice).toBe(false);
   });
 
   it('backfills the left flag and the interrupt result timestamp for older rows', () => {

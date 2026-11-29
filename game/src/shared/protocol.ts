@@ -50,8 +50,8 @@ const NormalCardSchema = z.object({
   kind: z.literal('normal'),
   color: z.enum(COLORS),
   number: z.union([
-    z.literal(1), z.literal(2), z.literal(3), z.literal(4),
-    z.literal(5), z.literal(6), z.literal(7)
+    z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5),
+    z.literal(6), z.literal(7), z.literal(8), z.literal(9)
   ]),
   shape: z.enum(SHAPES)
 }).strict();
@@ -117,6 +117,8 @@ const PauseRemainingSchema = z.object({
 
 const PublicViewSchema = z.object({
   roomCode: z.string().regex(/^[A-Z0-9]{4,6}$/),
+  rulesVersion: z.number().int().positive().default(2),
+  rulesMigrationNotice: z.boolean().default(false),
   phase: z.enum(['lobby', 'playing', 'finished']),
   hostId: playerIdSchema,
   players: z.array(PublicPlayerSchema),
