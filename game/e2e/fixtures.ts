@@ -192,8 +192,9 @@ export async function mockRoomSocket(
 
 /** Card IDs shown in the viewer's own Table, in slot order. */
 export async function ownSlotIds(page: Page): Promise<string[]> {
-  return page.locator(`[data-table-owner="${ALICE}"]`).evaluateAll((nodes) =>
-    nodes.map((node) => (node as HTMLElement).dataset['cardId'] ?? ''));
+  return page.getByTestId('own-table-panel')
+    .locator(`[data-table-owner="${ALICE}"]`)
+    .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset['cardId'] ?? ''));
 }
 
 export async function waitForOwnTable(page: Page, name: RegExp | string): Promise<void> {

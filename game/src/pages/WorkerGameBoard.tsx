@@ -6,6 +6,7 @@ import { useRoom, type SendFeedback } from '../hooks/useRoom';
 import { useDialog } from '../hooks/useDialog';
 import { useIsCompact } from '../hooks/useIsCompact';
 import { mergeTableLayout, moveOrSwap, placeInLayout, serverSlotForVisual, tableCardIds, type TableLayout } from '../logic/tableLayout';
+import { railPlayers } from '../logic/railPlayers';
 import type { Card as UiCard } from '../types';
 import type { PublicSlot, View } from '../shared/protocol';
 import Panel from '../components/ui/Panel';
@@ -189,6 +190,7 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
   const suppressClick = useRef(false);
   const dialogRef = useRef<HTMLElement | null>(null);
   const opponentDialogRef = useRef<HTMLElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
   const handDockRef = useRef<HTMLElement | null>(null);
   const gameOverHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const announcedKey = useRef<string | null>(null);
@@ -396,6 +398,28 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
   useEffect(() => {
     if (error) setAnnouncement(error);
   }, [error]);
+
+  // Scroll the active player's rail panel into view on first load and
+  // whenever the active player changes. Only the rail container scrolls —
+  // never element.scrollIntoView, which can move the whole page. Reduced
+  // motion snaps instantly instead of smoothing.
+  useEffect(() => {
+    const activePlayerId = view?.data.activePlayerId ?? null;
+    if (activePlayerId === null) return;
+    const container = railRef.current;
+    if (!container) return;
+    const panel = document.getElementById(`rail-player-${activePlayerId}`);
+    if (!panel) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const containerRect = container.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    let targetLeft =
+      container.scrollLeft +
+      (panelRect.left - containerRect.left) -
+      Math.max(0, (containerRect.width - panelRect.width) / 2);
+    const maxLeft = Math.max(0, container.scrollWidth - containerRect.width);
+    container.scrollTo({ left: Math.max(0, Math.min(targetLeft, maxLeft)), behavior: reduced ? 'auto' : 'smooth' });
+  }, [view?.data.activePlayerId]);
 
   if (!view) {
     return (
@@ -714,8 +738,17 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
     setHintDismissed(true);
   };
 
-  const renderTable = (playerId: string, slots: PublicSlot[], size: CardSize = 'md') => {
-    const isOwn = playerId === selfId;
+  const renderTable = (
+    playerId: string,
+    slots: PublicSlot[],
+    size: CardSize = 'md',
+    { publicOnly = false }: { publicOnly?: boolean } = {}
+  ) => {
+    // Rail panels show the public view only: authoritative server slot order,
+    // no concealed-card identities, no local rearrangement, no targeting. The
+    // viewer's own rail panel is publicOnly too, so its concealed cards stay
+    // face-down even though Your Table below shows them in full.
+    const isOwn = playerId === selfId && !publicOnly;
     const isPlayer = view.role === 'player';
     // The owner may always rearrange locally; only spectators are inert.
     const rearrangeReady = isOwn && isPlayer && Boolean(self);
@@ -743,16 +776,16 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
           const isTargeted = isOwn && Boolean(cardId && cardId === targetedCardId);
           const isDropTarget = isOwn && dragOver?.kind === 'table' && dragOver.slot === index;
           const isDraggingSource = isOwn && drag?.from === 'table' && drag.originSlot === index;
-          const canTarget = Boolean(targetForAction && slot && (
-            targetForAction === 'CONCEAL'
-              ? playerId === selfId && slot.state === 'revealed'
-              : playerId !== selfId && (targetForAction !== 'REVEAL' || slot.state === 'concealed')
-          ));
-          // Only a spectator is ever disabled. Every Table card and empty slot
-          // stays interactive for local rearrangement: any turn, any phase,
-          // during targeting, and while paused.
+          const canTarget =
+            !publicOnly &&
+            Boolean(targetForAction && slot && (
+              targetForAction === 'CONCEAL'
+                ? playerId === selfId && slot.state === 'revealed'
+                : playerId !== selfId && (targetForAction !== 'REVEAL' || slot.state === 'concealed')
+            ));
+          // Only a spectator or a read-only rail panel is ever disabled.
           const selectable = canTarget || rearrangeReady;
-          const disabled = !isPlayer;
+          const disabled = !isPlayer || publicOnly;
           const baseLabel = face
             ? `${table?.name ?? 'Player'} Table card${slot?.state === 'revealed' ? ', revealed' : ', concealed'}${isTargeted ? ', targeted' : ''}`
             : 'Empty Table slot';
@@ -765,7 +798,7 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
               data-card-id={cardId ?? ''}
               disabled={disabled}
               aria-label={baseLabel}
-              onClick={() => handleSlotClick(playerId, index, slot)}
+              onClick={publicOnly ? undefined : () => handleSlotClick(playerId, index, slot)}
               onPointerDown={rearrangeReady ? (event) => beginPointer(event, cardId ?? '', 'table', index) : undefined}
               className={`relative ${tableSlotSize(size)} ${touchClass} rounded-[var(--radius-control)] transition ${canTarget ? 'ring-2 ring-amber-300' : ''} ${isDropTarget ? 'ring-2 ring-teal-300' : ''} ${isDraggingSource ? 'opacity-40' : ''}`}
             >
@@ -819,10 +852,16 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
     return data.winningSets.map((group) => group.map((id) => byId.get(id)).filter((card): card is EngineCard => Boolean(card)));
   })() : null;
 
-  const opponents = data.players.filter((player) => player.id !== selfId);
+  // Fixed seat order: every player in the room's `players` list, including the
+  // viewer. The rail never reorders or rotates per turn; only the active badge
+  // moves between seats. Away players keep their seat (the engine skips them
+  // when rotating turns) and stay dimmed with an Away badge.
+  const rail = railPlayers(data.players, selfId, data.activePlayerId);
   // REVEAL needs at least one concealed card on an opponent's Table. Starting
   // cards are dealt revealed, so this is false until something is concealed.
-  const revealHasTarget = opponents.some((player) => player.table.some((slot) => slot.state === 'concealed'));
+  const revealHasTarget = data.players
+    .filter((player) => player.id !== selfId)
+    .some((player) => player.table.some((slot) => slot.state === 'concealed'));
   const selectedOpponent = selectedOpponentId ? data.players.find((player) => player.id === selectedOpponentId) : undefined;
   const handNormals = hand.filter((card) => card.kind !== 'action');
   const handActions = hand.filter((card) => card.kind === 'action');
@@ -1111,36 +1150,54 @@ export default function WorkerGameBoard({ roomCode, onLeave, onReturnToLobby }: 
           </Panel>
         )}
 
-        {/* Opponents rail */}
-        {opponents.length > 0 && (
-          <section aria-label="Other players" className="mb-4">
+        {/* Players rail */}
+        {rail.length > 0 && (
+          <section aria-label="Players" className="mb-4">
             <div
-              data-testid="opponents-rail"
+              ref={railRef}
+              data-testid="players-rail"
               className="-mx-3 flex gap-3 overflow-x-auto overscroll-x-contain scroll-px-3 px-3 pb-1 [scroll-snap-type:x_proximity] [touch-action:pan-x_pan-y] sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:gap-3 md:overflow-visible md:px-0 md:scroll-px-0 md:snap-none lg:grid-cols-4"
             >
-              {opponents.map((player) => {
-                const isActive = player.id === data.activePlayerId;
+              {data.players.map((player) => {
+                const railPlayer = rail.find((p) => p.id === player.id)!;
+                const isYou = railPlayer.isYou;
+                const isActive = railPlayer.isActive;
                 return (
                   <Panel
                     key={player.id}
+                    id={`rail-player-${player.id}`}
                     padding="compact"
+                    aria-label={isYou ? `You — ${player.name}` : `View ${player.name}'s table`}
                     className={`relative w-[82vw] max-w-[300px] shrink-0 snap-start md:w-auto md:max-w-none md:shrink ${isActive ? 'ring-1 ring-white/30' : ''}`}
                   >
                     {isActive && !data.paused && (
                       <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[var(--radius-panel)] ring-1 ring-white/25 motion-safe:animate-pulse-soft" />
                     )}
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 text-left"
-                      aria-label={`View ${player.name}'s table`}
-                      onClick={() => setSelectedOpponentId(player.id)}
-                    >
-                      <ConnectionDot connected={player.connected} />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{player.name}</span>
-                      {player.away && <Badge tone="warn">Away</Badge>}
-                      {isActive && <Badge tone="accent">Turn</Badge>}
-                    </button>
-                    <div className="mt-2 flex justify-center">{renderTable(player.id, player.table, 'xs')}</div>
+                    {isYou ? (
+                      // The viewer's panel is not a button or a focus stop:
+                      // tapping it does nothing, and it is never a targeting
+                      // destination. The You badge marks the viewer's own seat.
+                      <div className="flex items-center gap-2" aria-hidden="true">
+                        <ConnectionDot connected={player.connected} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{player.name}</span>
+                        <Badge>You</Badge>
+                        {player.away && <Badge tone="warn">Away</Badge>}
+                        {isActive && <Badge tone="accent">Turn</Badge>}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 text-left"
+                        aria-label={`View ${player.name}'s table`}
+                        onClick={() => setSelectedOpponentId(player.id)}
+                      >
+                        <ConnectionDot connected={player.connected} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{player.name}</span>
+                        {player.away && <Badge tone="warn">Away</Badge>}
+                        {isActive && <Badge tone="accent">Turn</Badge>}
+                      </button>
+                    )}
+                    <div className="mt-2 flex justify-center">{renderTable(player.id, player.table, 'xs', { publicOnly: isYou })}</div>
                   </Panel>
                 );
               })}

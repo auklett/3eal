@@ -33,8 +33,9 @@ test('a selected card shows exactly one 4px ring: teal for Action/Periwinkle, wh
   await page.goto('/game/ABCD');
   await waitForOwnTable(page, /Your Table/);
 
+  const ownTable = page.getByTestId('own-table-panel');
   // Periwinkle (table slot 0) -> teal ring, because a white ring would vanish on it.
-  const periSlot = page.locator(`[data-table-owner="${ALICE}"][data-table-slot="0"]`);
+  const periSlot = ownTable.locator(`[data-table-owner="${ALICE}"][data-table-slot="0"]`);
   const periCard = page.locator('[aria-label="Lavender 1 circle"]');
   await periSlot.click();
   await expect(periCard).toHaveCSS('box-shadow', /^rgb\(0, 128, 128\) 0px 0px 0px 4px$/);
@@ -44,7 +45,7 @@ test('a selected card shows exactly one 4px ring: teal for Action/Periwinkle, wh
 
   // Rose (table slot 1) -> white ring.
   const roseCard = page.locator('[aria-label="Coral 2 triangle"]');
-  await page.locator(`[data-table-owner="${ALICE}"][data-table-slot="1"]`).click();
+  await ownTable.locator(`[data-table-owner="${ALICE}"][data-table-slot="1"]`).click();
   await expect(roseCard).toHaveCSS('box-shadow', /^rgb\(255, 255, 255\) 0px 0px 0px 4px$/);
   await expect(roseCard).toHaveCSS('outline-style', 'none');
   expect(await shadows(roseCard)).toHaveLength(1);

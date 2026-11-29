@@ -8,12 +8,12 @@ test.describe('mobile layout', () => {
     await mockConfig(page);
   });
 
-  test('the opponents rail pans horizontally, snaps, and does not clip its first panel', async ({ page }) => {
+  test('the players rail pans horizontally, snaps, and does not clip its first panel', async ({ page }) => {
     await mockRoomSocket(page, 'ABCD', playerView({ extraPlayers: 3 }));
     await page.goto('/game/ABCD');
     await waitForOwnTable(page, /Your Table/);
 
-    const rail = page.getByTestId('opponents-rail');
+    const rail = page.getByTestId('players-rail');
     await expect(rail).toBeVisible();
     const metrics = await rail.evaluate((node) => {
       const computed = getComputedStyle(node);
@@ -38,8 +38,12 @@ test.describe('mobile layout', () => {
     const firstPanelBox = await rail.locator('section').first().boundingBox();
     expect(railBox).not.toBeNull();
     expect(firstPanelBox).not.toBeNull();
-    expect(firstPanelBox!.x).toBeGreaterThanOrEqual(railBox!.x - 1);
-    expect(firstPanelBox!.x + firstPanelBox!.width).toBeLessThanOrEqual(railBox!.x + railBox!.width + 1);
+    // The rail opened scrolled to the active player (Bob), so the first panel
+    // may sit off-screen to the left; padding keeps it reachable by swiping.
+    const activePanelBox = await rail.locator('#rail-player-00000000-0000-4000-8000-000000000002').boundingBox();
+    expect(activePanelBox).not.toBeNull();
+    expect(activePanelBox!.x).toBeGreaterThanOrEqual(railBox!.x - 1);
+    expect(activePanelBox!.x + activePanelBox!.width).toBeLessThanOrEqual(railBox!.x + railBox!.width + 1);
 
     // Mini Table cards must not swallow the horizontal pan gesture.
     const cardTouchAction = await rail.locator('[data-table-owner]').first()

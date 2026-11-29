@@ -9,7 +9,7 @@
 * **Card Aspect Ratio:** `5:7`, drawn at four sizes:
   * `md` — 80px × 112px (the Table and Hand hero size on desktop, `border-radius: 12px`).
   * `sm` — 64px × 90px (overlays, the opponent-table modal, and the Table/Hand on narrow screens).
-  * `xs` — 32px × 45px (the opponents rail's mini 3×3 Table).
+  * `xs` — 32px × 45px (the players rail's mini 3×3 Table).
   * `rules` — 56px × 78px (static example cards inside the Rules overlay).
 * **Table Layout:** 3×3 grid, max 9 cards (Normal + TEAL only); the three starting cards are face-up. No Table card count is displayed.
 * **Hand Layout:** On desktop it is the column beside the Table; on mobile it is a bottom dock with a horizontal, scrollable card row. No fixed maximum or displayed Hand count. Every player starts with one CONCEAL, one STEAL, one REVEAL, and one APPEAL. Holds drawn cards and cards moved off the Table; every NORMAL/TEAL card left in Hand is shuffled back into the deck at turn end, while unused Action cards persist across turns.
@@ -69,7 +69,7 @@
 * **Disabled:** Dimmed/opacity reduced when not playable in the current phase or not a legal target (e.g. an already-Revealed card during a REVEAL targeting flow).
 
 ### 2.4 Card Back
-* A face-down card is a near-black panel (`#131316`) with a 1px `#3a3a40` border, a subtle 45° hairline pattern, an inset hairline frame, and a faint `3EAL` monogram. It reads instantly as face-down at every size (`xs` in the opponents rail and `rules` in the Rules overlay through `md` on the Table) and carries `aria-label="Concealed card"`.
+* A face-down card is a near-black panel (`#131316`) with a 1px `#3a3a40` border, a subtle 45° hairline pattern, an inset hairline frame, and a faint `3EAL` monogram. It reads instantly as face-down at every size (`xs` in the players rail and `rules` in the Rules overlay through `md` on the Table) and carries `aria-label="Concealed card"`.
 
 ---
 
@@ -109,7 +109,14 @@ A single centered column (max ~520px) using the same glass-panel feel as Home, b
   * While paused the banner reads **Game paused by host** and every countdown shows its frozen value.
   * A transient interrupt result (for example "STEAL was appealed.") appears here for five seconds, keyed by the server's result timestamp so a reconnect or reload does not show it again.
   * The viewer's own area and the banner get a soft white ring/glow when it is their turn.
-* **Opponents rail:** a horizontally scrollable, snap-to-panel rail under the banner (a grid at `md` and wider) so every opponent's Table is reachable by swiping without scrolling the page. Compact panels are about 82vw wide (capped at 300px) and leave the next panel peeking in; the rail adds horizontal padding and scroll padding so the first and last panels are never clipped, uses `scroll-snap-type: x proximity`, `scroll-snap-align: start`, `overscroll-behavior-x: contain`, and `touch-action: pan-x pan-y`. Mini Table cards also allow `pan-x pan-y`, so a swipe that starts on a card still pans the rail. Each opponent is a compact panel: name, away/online dot, an active-**Turn** badge, and a **mini 3×3 Table** at `xs` size — revealed cards face-up with the tiny eye badge, concealed cards as the generic back, empty slots as faint dashed outlines. Tapping the opponent's name opens a larger view of their Table for reading cards. The host's **Kick** lives inside a host-only (⋯) overflow menu in that modal, not as a visible link. Opponent Hand size/holdings are never shown.
+* **Players rail:** a horizontally scrollable, snap-to-panel rail under the banner (a grid at `md` and wider) so every player's Table is reachable by swiping without scrolling the page. The rail lists every player in the room's fixed `players` seat order — the rail never reorders or rotates per turn, and the viewer's panel sits at their real seat. The active player is shown with a **Turn** badge plus the existing ring emphasis (never colour alone); away players keep their seat, dimmed with an **Away** badge (their turns are skipped by the turn rotation).
+
+Compact panels are about 82vw wide (capped at 300px) and leave the next panel peeking in; the rail adds horizontal padding and scroll padding so the first and last panels are never clipped, uses `scroll-snap-type: x proximity`, `scroll-snap-align: start`, `overscroll-behavior-x: contain`, and `touch-action: pan-x pan-y`. Mini Table cards also allow `pan-x pan-y`, so a swipe that starts on a card still pans the rail.
+
+Each panel shows the player's name, the connection dot, and a mini `xs` Table — revealed slots face-up with the eye badge, concealed slots as the generic card back, empty slots as faint dashed outlines — in authoritative server slot order. Tapping an opponent's name opens a larger view of their Table for reading cards (the host's **Kick** lives inside the host-only overflow menu in that modal). The viewer's panel additionally carries a **You** badge; it is not a button or a focus stop, tapping it does nothing (no modal, no Make host/Kick menu), and it is never a target for STEAL or REVEAL — the viewer is excluded from that target list, and CONCEAL still selects from the viewer's own revealed cards in "Your Table", never from the rail. The viewer's mini Table shows only the public view: concealed cards appear face-down even though "Your Table" below shows them face-up, so no concealed identity leaks into the rail.
+
+On mobile the rail scrolls the active panel into view on first load and whenever the active player changes (the container only — never `scrollIntoView`, which can move the page — smoothing is dropped under `prefers-reduced-motion`, and there is no horizontal page scroll at 360px). Spectators see every player panel as before, with no "You" panel. No card counts, set progress, or Hand information appear anywhere in the rail.
+
   * *No card counts or set progress:* card counts and set membership are intentionally not displayed; the rail shows only public Table cards.
 * **Your area:**
   * **Table:** the visual hero — a centered 3×3 grid (`md` cards on desktop, `sm` on narrow screens). Header **"Your Table"** with no card count. Empty slots are dashed rounded outlines with a subtle `+` on hover/tap. A small info control reveals "Tap two slots to swap · drag to rearrange (local only)" in a popover, plus a one-time dismissible first-use hint. Set-progress hints are intentionally absent (see 2.1). Steering hint: the board never relies on a tiny line of text.
@@ -117,7 +124,7 @@ A single centered column (max ~520px) using the same glass-panel feel as Home, b
   * **Controls:** an "End turn" primary button sits with the Hand header, and the contextual **Move Selected to Table / Move Selected to Hand** buttons appear (just under the Table) only when a card is selected and the action is legal — otherwise hidden. Pending ("Submitting move…"), confirmation, and inline recoverable errors are shown exactly as before (4.4).
   * Selected/dragging ring and eye-badge placement are unchanged (2.3).
 * **Center area:** no draw or discard pile graphics. The remaining deck count stays in the turn banner; all discarded cards shuffle straight into the deck.
-* **Opponent Areas:** rendered in the opponents rail and in the per-opponent modal (see above); opponent Hand counts and contents are hidden.
+* **Player Areas:** rendered in the players rail and in the per-opponent Table modal; player Hand counts and contents are hidden.
 * **Game over:** the Game Over panel moves to the top of the board, directly under the top bar, and the page scrolls to it, focuses its heading, and announces the winner. The title reads **Game over** with **"{Name} wins"**, the three winning sets render as three labelled groups of three cards (all face-up, eye badges suppressed), with a subtle card-pop animation (off under reduced motion). The host sees a primary **Return to Lobby** button; everyone sees **Leave Lobby**. Rematch and Main Page are gone. The Tables and Hand remain visible below, with server-bound actions disabled but local Table rearrangement still working.
 * **Players overlay:** accessible from the top bar to the current host only; it closes automatically if host ownership transfers. Rows include every player and spectator, with names and role/presence badges only; no Table or Hand counts are displayed. Every non-host row has a 44px actions button. Its anchored 150px menu offers **Make host** and **Kick** with icons; choosing either replaces the menu with a two-button confirmation. Arrow keys navigate menu items; Escape and outside click close the menu and restore focus to its trigger. The per-opponent Table modal uses the same host-only menu for Make host and Kick. Rules open from the top bar, not the Players overlay.
 
@@ -148,13 +155,13 @@ After the winner and winning sets are shown, **Return to Lobby** opens the same 
 ### 4.2 Action Card Targeting
 1. Play an action card (CONCEAL/STEAL/REVEAL) from Hand.
 2. **CONCEAL:** Opens overlay showing only the player's own Revealed Table cards (Normal or TEAL). Click to select target.
-3. **STEAL:** Opens overlay → Step 1: Select target player from list. Step 2: View opponent's Table grid. Revealed cards show their true face — click directly to target. Concealed cards show a face-down back — click a slot to target it blind (you won't know what it is until the steal resolves).
+3. **STEAL:** Opens overlay → Step 1: Select target player from list (never the viewer). Step 2: View opponent's Table grid. Revealed cards show their true face — click directly to target. Concealed cards show a face-down back — click a slot to target it blind (you won't know what it is until the steal resolves).
 4. **REVEAL:** Opens overlay → Step 1: Select target player. Step 2: View opponent's Table grid — only Concealed slots are clickable; Revealed cards are dimmed/disabled (revealing an already-Revealed card has no effect). Because every Table starts revealed, when no opponent has a concealed card the step indicator instead shows a clear disabled-state message ("No concealed cards to reveal yet…") with **Cancel**; the server likewise rejects the play without consuming the action card.
 5. Visual feedback: Targetable cards/slots highlighted with white outline and yellow glow indicator.
 6. Confirmation: Selection immediately submits the action to the server, which opens the Interrupt Phase if the action is eligible for appeal. Cancel button available to back out before confirming.
 7. A stolen card keeps its Revealed/Concealed state after moving to the new owner's Table.
 8. **Targeted-card cue:** the target's own Table highlights the target by card ID with the single per-background selection ring and a centered white **Targeted** chip; both clear when the interrupt resolves. For CONCEAL, the actor's public revealed card is highlighted on the actor's and other players' boards. No concealed identity is exposed to the actor, an uninvolved player, or a spectator.
-9. **Presentation:** targeting stays on the live board rather than behind a blocking modal. Selecting a CONCEAL/STEAL/REVEAL card shows a slim, non-blocking step indicator above the Table — **"1 Choose player → 2 Choose card"** — with a visible **Cancel**; targetable cards get the white-outline + yellow-glow treatment from 2.3 and illegal ones are dimmed. The board is deliberately *not* covered, because local Table rearrangement must keep working during an action flow (it never contacts the server). A separate per-opponent modal (opened from the opponents rail) is used for reading an opponent's Table.
+9. **Presentation:** targeting stays on the live board rather than behind a blocking modal. Selecting a CONCEAL/STEAL/REVEAL card shows a slim, non-blocking step indicator above the Table — **"1 Choose player → 2 Choose card"** — with a visible **Cancel**; targetable cards get the white-outline + yellow-glow treatment from 2.3 and illegal ones are dimmed. The viewer is excluded from the "Choose player" step: their own seat is never offered or highlighted for STEAL or REVEAL, and CONCEAL still selects from the viewer's own revealed cards in "Your Table", never from the rail. The board is deliberately *not* covered, because local Table rearrangement must keep working during an action flow (it never contacts the server). A separate per-opponent Table modal (opened from the players rail) is used for reading an opponent's Table.
 
 ### 4.3 Interrupt / Appeal Chain Flow
 1. When CONCEAL, STEAL, or REVEAL is played, the server opens the first interrupt link for **30 seconds**.
@@ -198,8 +205,8 @@ After the winner and winning sets are shown, **Return to Lobby** opens the same 
 
 The board is driven by the breakpoint `md` (768px): below it the layout is the portrait/compact arrangement, at and above it the desktop arrangement.
 
-* **Desktop / landscape:** Table on the left, Hand dock on the right; the opponents rail runs across the top as a grid. Everything (Table, Hand, controls, and every opponent Table) fits without page scrolling in a 2–4 player game.
-* **Mobile / portrait (down to 360px):** compact top bar, the opponents rail scrolls and snaps horizontally with the next panel peeking, the Table uses `sm` cards and scales to the viewport width, and the Hand is a fixed bottom dock with the controls in its header and a 44px Show/Hide handle. There is no horizontal page scroll. The dock's measured height is added as scrollable bottom padding, so the full 3×3 Table and any contextual Move buttons always scroll above it instead of being covered.
+* **Desktop / landscape:** Table on the left, Hand dock on the right; the players rail runs across the top as a grid. Everything (Table, Hand, controls, and every player Table) fits without page scrolling in a 2–4 player game.
+* **Mobile / portrait (down to 360px):** compact top bar, the players rail scrolls and snaps horizontally with the next panel peeking, the Table uses `sm` cards and scales to the viewport width, and the Hand is a fixed bottom dock with the controls in its header and a 44px Show/Hide handle. There is no horizontal page scroll. The dock's measured height is added as scrollable bottom padding, so the full 3×3 Table and any contextual Move buttons always scroll above it instead of being covered.
 * **Touch targets:** ≥ 44px everywhere (buttons, slots, appeal buttons, icon buttons).
 * **Tablet:** falls between the two — same `md` rule, side-by-side in landscape and stacked in portrait.
 
@@ -232,7 +239,7 @@ The board is driven by the breakpoint `md` (768px): below it the layout is the p
 | Hand/Table Move Pending Feedback | ✅ Implemented (Hand↔Table moves show pending, block duplicates, then confirm or surface the server error) |
 | Configurable Turn Timer (15–180 s) | ✅ Implemented (host sets it in the lobby; default 60 s) |
 | Hidden Opponent Hand Contents | ✅ Implemented (only the viewer's own cards are visible; no Table or Hand counts are rendered) |
-| In-game Table and Hand counts | ✅ Removed from the board, opponents rail, and Players overlay; `Deck n` remains |
+| In-game Table and Hand counts | ✅ Removed from the board, players rail, and Players overlay; `Deck n` remains |
 | Game Over Winning Partition | ✅ Implemented (the engine's three validated sets render as the Game Over grouping) |
 | Game Over placement and exit | ✅ Implemented (top of board, scroll/focus/announcement, timer hidden, host **Return to Lobby**, everyone **Leave Lobby**, no Rematch) |
 | Card Glow Effect / Revealed Eye Icon | ✅ Implemented (single per-background selection ring — teal on white/Periwinkle cards, white elsewhere; dark eye badge, hidden on Game Over) |
@@ -248,7 +255,8 @@ The board is driven by the breakpoint `md` (768px): below it the layout is the p
 | Shared Design System (tokens + `Panel`/`Button`/`Chip`/`Badge`/`IconButton`/`ConnectionDot`/`SpinnerDots`) | ✅ Implemented; reused on Home, Lobby, Game, and Rules |
 | Fonts (Outfit + JetBrains Mono, tabular figures) | ✅ Implemented via `@theme` tokens with system fallbacks |
 | Lobby Redesign (code hero, players/spectators, inline name edit, role switch, host controls, waiting state) | ✅ Implemented |
-| Opponents Rail + per-opponent Table modal | ✅ Implemented (mobile snap rail with peeking panels, padded first/last panels, pan-friendly minis; desktop grid; mini `xs` Tables show no opponent set progress) |
+| Players rail + per-opponent Table modal | ✅ Implemented (fixed seat order including the viewer's panel; mobile snap rail with peeking panels, padded first/last panels, pan-friendly minis; desktop grid; the viewer's panel shows the public view of their own Table, is not a button or focus stop, and is never a STEAL/REVEAL target; mini `xs` Tables show no opponent set progress) |
+| Viewer's panel in the players rail | ✅ Implemented (`You` badge via `Badge`, fixed seat order at the viewer's real seat, not interactive, never a STEAL/REVEAL target, public view of own Table with concealed cards face-down, active panel auto-scrolls into view on mobile) |
 | Targeted-card private view and highlight | ✅ Implemented (`you.interruptCard` is filtered by role; first-link targets see a card-ID highlight and non-colour-only Targeted chip; later links show the played APPEAL face only to the countered responder) |
 | Appeal prompt in the notice stack | ✅ Implemented (opaque single-row panel, target card or played APPEAL face, fresh 30s ring per link, APPEAL/Pass, public chain-depth label; paused labels per 4.6) |
 | Alternating APPEAL chains | ✅ Implemented (actor/first-appealer alternate indefinitely; parity decides the action; auto-pass; chain cards held out of play and shuffled back together) |
@@ -265,7 +273,7 @@ The board is driven by the breakpoint `md` (768px): below it the layout is the p
 | Lobby Rules Button | ✅ Implemented (ghost button beside Lobby; shared Rules overlay, Escape close and focus restore; icon-only label on narrow screens) |
 | Visual Rules overlay with set examples | ✅ Implemented (one shared `RulesOverlay` for Home and in-game; static `rules`-size set/action examples, ≤6-word captions, Normal caption derived from deck constants, accurate APPEAL badges, no colour-only cues) |
 | Lobby/Home Views | ✅ Implemented |
-| Mobile Responsive | ✅ Responsive layout and tap targets implemented (snap opponents rail at 390px; measured Hand dock with no Table overlap at 390×844); manual device matrix remains |
+| Mobile Responsive | ✅ Responsive layout and tap targets implemented (snap players rail at 390px; measured Hand dock with no Table overlap at 390×844); manual device matrix remains |
 | Accessibility | ⚠️ Semantic labels, focus-visible styling, and reduced-motion behavior implemented; full assistive-technology audit remains |
 
 ---
